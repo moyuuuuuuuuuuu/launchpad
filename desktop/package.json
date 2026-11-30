@@ -1,0 +1,98 @@
+{
+  "name": "launchpad-companion",
+  "productName": "启动台控制端",
+  "version": "0.3.1",
+  "description": "启动台电脑控制端",
+  "author": "Launchpad",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac dmg zip --arm64 --publish never",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "predist:mac": "sh ../agent/native/build.sh"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.moyuu.launchpad.companion",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "panel.html",
+      "panel.css",
+      "panel.js",
+      "trayTemplate.png",
+      "tray.png",
+      "package.json",
+      "icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "../agent",
+        "to": "agent",
+        "filter": [
+          "**/*",
+          "!test/**",
+          "!node_modules/**/test/**",
+          "!native/*.m",
+          "!native/build.sh",
+          "!node_modules/**"
+        ]
+      },
+      {
+        "from": "../agent/node_modules",
+        "to": "agent/node_modules",
+        "filter": [
+          "**/*",
+          "!**/test/**"
+        ]
+      },
+      {
+        "from": "../web",
+        "to": "web"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "launchpad-companion-${version}-mac-${arch}.${ext}",
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "用于按你的操作控制系统桌面、锁屏和媒体。",
+        "NSLocalNetworkUsageDescription": "用于让局域网内的启动台发现并连接这台电脑。",
+        "NSBonjourServices": [
+          "_launchpad._tcp."
+        ]
+      },
+      "icon": "icon.png"
+    },
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false,
+      "artifactName": "launchpad-companion-${version}-windows-${arch}-setup.${ext}",
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "启动台控制端",
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ]
+    }
+  }
+}

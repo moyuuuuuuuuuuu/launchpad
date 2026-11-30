@@ -1,0 +1,27 @@
+android/.gradle/
+android/local.properties
+android/app/build/
+node_modules/
+.DS_Store
+*.keystore
+*.jks
+android/build/
+desktop/dist/
+
+# Generated native binary and local Apple build state
+agent/native/mac-control
+ios/build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.p12
+*.mobileprovision
+*.pem
+.env
+.env.*
+config.json
+launch-history.json
+*.apk
+*.dmg
+*.exe
+*.zip

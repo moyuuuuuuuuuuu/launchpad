@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.moyuu.launchpad'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.moyuu.launchpad'
+        minSdk 26
+        targetSdk 35
+        versionCode 4
+        versionName '0.3.1'
+    }
+    sourceSets { main { assets.srcDirs = ['../../web'] } }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes { release { minifyEnabled false } }
+}
