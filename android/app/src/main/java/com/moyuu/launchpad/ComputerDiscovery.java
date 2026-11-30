@@ -2,6 +2,7 @@ package com.moyuu.launchpad;
 
 import android.content.Context;
 import android.net.nsd.NsdManager;
+import android.net.wifi.WifiManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.LinkAddress;
@@ -22,6 +23,8 @@ import java.util.ArrayList;
 final class ComputerDiscovery {
     interface Result { void done(String id, String json, String error); }
     private final NsdManager manager;
+    private final WifiManager wifi;
+    private WifiManager.MulticastLock multicastLock;
     private final Result result;
     private final ConnectivityManager connectivity;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -33,7 +36,7 @@ final class ComputerDiscovery {
     private final HashSet<String> seen = new HashSet<>();
     private final Map<String,JSONObject> computers = new LinkedHashMap<>();
     private final Runnable timeout = () -> finish(null);
-    ComputerDiscovery(Context context, Result result) { this.manager = (NsdManager)context.getSystemService(Context.NSD_SERVICE); this.connectivity = (ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE); this.result = result; }
+    ComputerDiscovery(Context context, Result result) { this.manager = (NsdManager)context.getSystemService(Context.NSD_SERVICE); this.wifi = (WifiManager)context.getApplicationContext().getSystemService(Context.WIFI_SERVICE); this.connectivity = (ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE); this.result = result; }
     void discover(String id) {
         main.post(() -> {
             if (request != null) { result.done(id, null, "正在搜索电脑，请稍后重试"); return; }
@@ -52,7 +55,9 @@ final class ComputerDiscovery {
                     });
                 }
             };
-            try { manager.discoverServices("_launchpad._tcp.", NsdManager.PROTOCOL_DNS_SD, listener); main.postDelayed(timeout, 6500); }
+            try {
+                if (wifi != null) { multicastLock = wifi.createMulticastLock("launchpad-discovery"); multicastLock.setReferenceCounted(false); multicastLock.acquire(); }
+                manager.discoverServices("_launchpad._tcp.", NsdManager.PROTOCOL_DNS_SD, listener); main.postDelayed(timeout, 6500); }
             catch (Exception error) { finish("自动发现暂不可用，请确认已连接局域网后重试"); }
         });
     }
@@ -109,6 +114,7 @@ final class ComputerDiscovery {
         String id = request; request = null; main.removeCallbacks(timeout);
         NsdManager.DiscoveryListener previous = listener; listener = null;
         if (previous != null) try { manager.stopServiceDiscovery(previous); } catch (Exception ignored) {}
+        if (multicastLock != null) { try { if (multicastLock.isHeld()) multicastLock.release(); } catch (Exception ignored) {} multicastLock = null; }
         pending.clear();
         try { JSONObject data = new JSONObject(); data.put("computers",new JSONArray(computers.values())); result.done(id,data.toString(),error); }
         catch (Exception ignored) { result.done(id,null,"读取发现结果失败，请重试"); }

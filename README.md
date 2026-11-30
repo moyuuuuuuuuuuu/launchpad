@@ -1,21 +1,21 @@
-# 启动台 0.3.1
+# 启动台 0.3.2
 
 把闲置 Android 平板变成 Windows / Mac 的局域网控制台。平板内置离线界面；电脑端在本机执行应用启动、切换和系统操作。
 
-本版修复搜索 loading、窄屏弹窗和顶部提示。Android、Mac 和 Windows 发布版本统一为 0.3.1。iPhone / iPad 工程见 [iOS 安装说明](ios/README.md)，当前尚无可安装 IPA。详细变化见 [0.3.1 更新说明](UPDATE-0.3.1.md)。
+本版修复 Windows 提示乱码与默认图标、应用管理、紧凑布局、附近设备状态、屏保滚动和 Mac 锁屏后的空闲休眠。Android、Mac 和 Windows 发布版本统一为 0.3.2。iPhone / iPad 工程见 [iOS 安装说明](ios/README.md)，当前尚无可安装 IPA。详细变化见 [0.3.2 更新说明](UPDATE-0.3.2.md)。
 
-[下载安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.3.1) · [全部版本](https://github.com/moyuuuuuuuuuuu/launchpad/releases)
+[下载安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.3.2) · [全部版本](https://github.com/moyuuuuuuuuuuu/launchpad/releases)
 
 | 平台 | 下载 |
 | --- | --- |
-| Android 8.0+ | [APK 测试包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.3.1/launchpad-0.3.1-debug.apk) |
-| macOS · Apple 芯片 | [DMG 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.3.1/launchpad-companion-0.3.1-mac-arm64.dmg) |
-| Windows · x64 | [EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.3.1/launchpad-companion-0.3.1-windows-x64-setup.exe) |
+| Android 8.0+ | [APK 测试包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.3.2/launchpad-0.3.2-android.apk) |
+| macOS · Apple 芯片 | [DMG 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.3.2/launchpad-companion-0.3.2-mac-arm64.dmg) |
+| Windows · x64 | [EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.3.2/launchpad-companion-0.3.2-windows-x64-setup.exe) |
 
 ## 安装和升级
 
-1. 平板安装 `launchpad-0.3.1-debug.apk`。最低 Android 8.0；与前版使用相同测试签名，可直接覆盖安装，保留配置。
-2. Mac 使用 `launchpad-companion-0.3.1-mac-arm64.dmg`，拖入 Applications 后打开，适用于 Apple 芯片。Windows x64 使用 `launchpad-companion-0.3.1-windows-x64-setup.exe`。
+1. 平板安装 `launchpad-0.3.2-android.apk`。最低 Android 8.0；与前版使用相同测试签名，可直接覆盖安装，保留配置。
+2. Mac 使用 `launchpad-companion-0.3.2-mac-arm64.dmg`，拖入 Applications 后打开，适用于 Apple 芯片。Windows x64 使用 `launchpad-companion-0.3.2-windows-x64-setup.exe`。
 3. 更新电脑端前，从菜单栏 / 托盘中彻底退出旧版；关闭窗口只会隐藏软件。旧命令行版用 Ctrl+C 退出。新版读取原有配对数据。
 4. 两台设备连接同一局域网。在平板点「新增设备」，选择自动发现的电脑，再输入电脑端六位配对码。首次配对后才能控制电脑。
 5. 搜索不到时，可手动输入电脑端显示的 `http://局域网IP:43120`。配对码十分钟有效，可在电脑端刷新。
@@ -51,6 +51,7 @@ Mac 为 ad hoc 签名、未 Apple 公证；Windows 安装包未签名。当前�
 - 关闭窗口后保留菜单栏 / 托盘，从托盘菜单可彻底退出。「开机启动」指当前用户登录后后台运行。
 - Windows 首次运行可能需要允许可信家庭局域网的防火墙访问。自动发现依赖 mDNS，多子网、访客 Wi-Fi、AP 隔离或阻止组播的路由器可能无法发现，手动连接仍可使用。
 - 连接使用可信局域网 HTTP，不提供公网控制或云账号；电脑身份验证用于防止自动重连到错误电脑，不替代传输加密。
+- Mac 控制端默认启用「锁屏后保持连接」：仅在服务运行时阻止自动空闲休眠，允许锁屏和显示器熄灭；可在电脑端关闭。手动睡眠、合盖或断网时无法保持连接。
 - Mac 媒体键可能需要辅助功能权限，电脑端有权限设置入口。系统锁屏采用内部系统入口，未来 macOS 版本可能需要适配。
 - Windows 应用置前可能被系统或应用自身限制；多窗口、全屏与所有第三方应用未穷举验证。
 - 小米平板与 Windows 实机仍需验证，尤其 Android 服务发现、IP 变化后的完整重连链路、视频解码和登录自启动。具体检查范围见 [构建与校验记录](BUILD-VERIFICATION.md)。

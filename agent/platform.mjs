@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { powershellArguments, launchResult } from './windows-shell.mjs';
 
 const exec = promisify(execFile);
 const platform = process.platform;
@@ -15,7 +16,7 @@ async function run(file, args) {
   return result.stdout.trim();
 }
 function ps(script) {
-  return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]);
+  return run('powershell.exe', powershellArguments(script));
 }
 
 export const system = { os: platform === 'darwin' ? 'mac' : platform === 'win32' ? 'windows' : 'linux', name: os.hostname() };
@@ -89,8 +90,8 @@ export async function launchApp(app) {
   if (platform === 'win32') {
     const helper = await readFile(path.join(helpers, 'focus-windows.ps1'), 'utf8');
     const quote = value => "'" + value.replaceAll("'", "''") + "'";
-    const script = helper + `\n$target=${quote(app.target)};$name=${quote(app.name)}; $window=Find-LaunchpadWindow $target $name; $mode='activated'; if(!$window) { $mode='launched'; ` + (app.kind === 'aumid' ? "Start-Process explorer.exe -ArgumentList ('shell:AppsFolder\\'+$target)" : 'Start-Process -FilePath $target') + `; for($i=0;$i -lt 12 -and !$window;$i++){Start-Sleep -Milliseconds 150;$window=Find-LaunchpadWindow $target $name} }; $focused=$false; if($window){$focused=[LaunchpadWindow]::Activate($window.MainWindowHandle)}; @{mode=$mode;warning=$(if($focused){''}else{'已请求打开应用；若窗口未切换，请确认应用已完成启动'})} | ConvertTo-Json -Compress`;
-    return JSON.parse(await ps(script));
+    const script = helper + `\n$target=${quote(app.target)};$name=${quote(app.name)}; $window=Find-LaunchpadWindow $target $name; $mode='activated'; if(!$window) { $mode='launched'; ` + (app.kind === 'aumid' ? "Start-Process explorer.exe -ArgumentList ('shell:AppsFolder\\'+$target)" : 'Start-Process -FilePath $target') + `; for($i=0;$i -lt 12 -and !$window;$i++){Start-Sleep -Milliseconds 150;$window=Find-LaunchpadWindow $target $name} }; $focused=$false; if($window){$focused=[LaunchpadWindow]::Activate($window.MainWindowHandle)}; @{mode=$mode;focused=$focused} | ConvertTo-Json -Compress`;
+    return launchResult(JSON.parse(await ps(script)));
   }
   throw new Error('当前控制端只提供 Windows / macOS 应用启动');
 }

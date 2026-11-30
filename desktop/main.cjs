@@ -1,15 +1,17 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, shell, clipboard, dialog, systemPreferences } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, shell, clipboard, dialog, systemPreferences, powerSaveBlocker, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const { pathToFileURL } = require('node:url');
 let window, tray, agent, quitting = false, serverError = '', launchError = '', lockAvailable = null;
+const { createServicePower } = require('./service-power.cjs');
+const servicePower = createServicePower(powerSaveBlocker);
 const port = Number(process.env.LAUNCHPAD_PORT || 43120);
 const resources = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '..');
 if (process.env.LAUNCHPAD_DESKTOP_DATA) app.setPath('userData', process.env.LAUNCHPAD_DESKTOP_DATA);
 const settingsPath = () => path.join(app.getPath('userData'), 'desktop-settings.json');
-let desktopSettings = { autoStart: false };
-async function settings() { try { desktopSettings = JSON.parse(await fs.readFile(settingsPath(), 'utf8')); } catch {} }
+let desktopSettings = { autoStart: false, keepAvailable: true };
+async function settings() { try { desktopSettings = { ...desktopSettings, ...JSON.parse(await fs.readFile(settingsPath(), 'utf8')) }; } catch {} }
 function addresses() {
   const result = [];
   for (const list of Object.values(os.networkInterfaces())) for (const entry of list || []) if (entry.family === 'IPv4' && !entry.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(entry.address)) result.push('http://' + entry.address + ':' + port);
@@ -19,7 +21,7 @@ function trusted(event) { if (!window || event.sender !== window.webContents || 
 function snapshot() {
   const login = loginSettings();
   const running = !!agent?.server.listening;
-  return { version: app.getVersion(), running, error: serverError || launchError, discoveryError: agent?.discoveryError || '', lockAvailable, addresses: addresses(), port, pairCode: running ? agent.pairCode : '', pairExpiry: running ? agent.pairExpiry : 0, name: os.hostname(), os: process.platform, autoStart: login.openAtLogin, packaged: app.isPackaged, devices: agent?.listDevices() || [], accessibility: process.platform === 'darwin' ? systemPreferences.isTrustedAccessibilityClient(false) : true };
+  return { keepAvailable:desktopSettings.keepAvailable !== false, keepingAwake:servicePower.active, version: app.getVersion(), running, error: serverError || launchError, discoveryError: agent?.discoveryError || '', lockAvailable, addresses: addresses(), port, pairCode: running ? agent.pairCode : '', pairExpiry: running ? agent.pairExpiry : 0, name:agent?.info().name || os.hostname(), os: process.platform, autoStart: login.openAtLogin, packaged: app.isPackaged, devices: agent?.listDevices() || [], accessibility: process.platform === 'darwin' ? systemPreferences.isTrustedAccessibilityClient(false) : true };
 }
 async function startServer() {
   if (agent?.server.listening) return;
@@ -28,6 +30,8 @@ async function startServer() {
     agent = await createAgent();
     await new Promise((resolve, reject) => { agent.server.once('error', reject); agent.server.listen(port, process.env.LAUNCHPAD_HOST || '0.0.0.0', resolve); });
     serverError = '';
+    servicePower.update(process.platform === 'darwin' && desktopSettings.keepAvailable !== false);
+    agent.server.once('close', () => servicePower.update(false));
     const { getLockSupport } = await import(pathToFileURL(path.join(resources, 'agent/platform.mjs')).href);
     lockAvailable = await getLockSupport().catch(() => false);
   } catch (error) { serverError = error.code === 'EADDRINUSE' ? `端口 ${port} 已被占用。请退出旧版命令行控制端，再点击重试。` : error.message; }
@@ -62,12 +66,13 @@ else {
   app.on('second-instance', show); app.on('activate', show);
   app.whenReady().then(async () => {
     await settings(); await startServer(); makeWindow();
+    for (const event of ['resume','unlock-screen']) powerMonitor.on(event, () => { agent?.refreshDiscovery(); setTimeout(() => agent?.refreshDiscovery(), 3000).unref(); });
     const filename = process.platform === 'darwin' ? 'trayTemplate.png' : 'tray.png';
     const image = nativeImage.createFromPath(path.join(__dirname, filename)); if (process.platform === 'darwin') image.setTemplateImage(true);
     tray = new Tray(image); tray.setToolTip('启动台控制端'); tray.on('click', show); updateTray();
   });
   app.on('window-all-closed', () => {});
-  app.on('before-quit', () => { quitting = true; agent?.server.close(); });
+  app.on('before-quit', () => { quitting = true; servicePower.update(false); agent?.server.close(); });
 }
 ipcMain.handle('desktop:state', event => { trusted(event); return snapshot(); });
 ipcMain.handle('desktop:renew', event => { trusted(event); agent?.renewPairing(); return snapshot(); });
@@ -77,3 +82,7 @@ ipcMain.handle('desktop:autoStart', async (event, value) => { trusted(event); re
 ipcMain.handle('desktop:copy', (event, text) => { trusted(event); if (typeof text !== 'string' || text.length > 1024) return; clipboard.writeText(text); });
 ipcMain.handle('desktop:permissions', event => { trusted(event); if (process.platform === 'darwin') shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'); });
 ipcMain.handle('desktop:test', async (event, action) => { trusted(event); if (!['desktop', 'screenshot', 'lock'].includes(action)) throw new Error('不支持的测试'); const { performAction } = await import(pathToFileURL(path.join(resources, 'agent/platform.mjs')).href); const { operationError } = await import(pathToFileURL(path.join(resources, 'agent/errors.mjs')).href); try { await performAction(action); } catch (error) { throw new Error(operationError(error)); } return { ok: true }; });
+
+ipcMain.handle('desktop:keepAvailable', async (event, value) => { trusted(event); desktopSettings.keepAvailable = !!value; await fs.mkdir(path.dirname(settingsPath()), {recursive:true}); await fs.writeFile(settingsPath(), JSON.stringify(desktopSettings)); servicePower.update(process.platform === 'darwin' && !!value && !!agent?.server.listening); return snapshot(); });
+
+ipcMain.handle('desktop:rename', async (event,name) => { trusted(event); if (!agent) throw new Error('请先启动控制服务'); await agent.rename(name); return snapshot(); });

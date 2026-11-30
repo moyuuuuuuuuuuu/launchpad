@@ -69,3 +69,34 @@ html,body{background:#0a0c0e;font-size:16px}body{padding:24px;background:radial-
 #lp-dark[data-theme=light] .lp-toast[data-kind=warning] .lp-toast-symbol{color:#9b742b;background:#9b742b12}
 #lp-dark[data-theme=light] .lp-toast[data-kind=info] .lp-toast-symbol,#lp-dark[data-theme=light] .lp-toast[data-kind=loading] .lp-toast-symbol{color:#7960c9;background:#7960c912}
 @media(max-width:700px){#lp-dark .lp-toast{top:calc(env(safe-area-inset-top,0px) + 12px);max-width:calc(100vw - 28px);min-height:42px;padding:10px 14px;gap:9px;font-size:14px;border-radius:12px}}
+
+/* Compact layout must override the regular cards at every viewport width. */
+#lp-dark[data-compact=true] .lp-apps{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+#lp-dark[data-compact=true] .lp-apps .lp-pad{min-height:108px;padding:14px 15px;gap:3px;border-radius:15px}
+#lp-dark[data-compact=true] .lp-apps .lp-pad .lp-art{width:32px;height:32px;border-radius:9px;margin-bottom:3px}
+#lp-dark[data-compact=true] .lp-apps .lp-pad .lp-padlabel{font-size:14px}
+#lp-dark[data-compact=true] .lp-app-kind{font-size:11px}
+#lp-dark[data-compact=true] .lp-actions .lp-pad{min-height:62px;padding:12px;gap:10px}
+#lp-dark[data-compact=true] .lp-sectiontitle{margin:18px 0 10px}
+#lp-dark[data-compact=true] .lp-module{min-height:114px;padding:16px}
+#lp-dark[data-compact=true] .lp-modhead{margin-bottom:12px}
+#lp-dark .lp-detail-actions{display:flex;gap:10px;flex-wrap:wrap}
+#lp-dark .lp-detail-remove,#lp-dark .lp-managerow .lp-textbutton:last-child{color:#e8a3ae}
+#lp-dark .lp-managehead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#lp-dark .lp-managerow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+#lp-dark .lp-managerow>span{grid-column:1/-1;font-size:15px}
+#lp-dark .lp-managerow .lp-manageicon{max-width:100%;min-width:0}
+#lp-dark .lp-managerow .lp-textbutton{min-height:44px;border:1px solid var(--card-border);border-radius:9px;padding:10px 14px}
+#lp-dark .lp-manage-empty{color:var(--muted);padding:20px 0;text-align:center;font-size:14px}
+#lp-dark .lp-found-badge{font-size:11px;color:var(--muted);line-height:1.5;display:block}
+#lp-dark .lp-found-badge[data-connected=true]{color:#79cba5}
+html.lp-screen-sleeping{height:100%;overflow:hidden!important;overscroll-behavior:none}
+html.lp-screen-sleeping body{position:fixed;left:0;right:0;width:100%;height:100%;overflow:hidden!important;overscroll-behavior:none;touch-action:none}
+html.lp-screen-sleeping #lp-dark .lp-sleep{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;z-index:1000;touch-action:none;overscroll-behavior:none;overflow:hidden}
+@media(max-width:1000px){#lp-dark[data-compact=true] .lp-apps{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:700px){#lp-dark[data-compact=true] .lp-apps{grid-template-columns:repeat(3,minmax(0,1fr))}#lp-dark[data-compact=true] .lp-apps .lp-pad{min-height:104px;padding:12px}#lp-dark[data-compact=true] .lp-apps .lp-pad .lp-padlabel{font-size:13px}}
+@media(max-width:420px){#lp-dark[data-compact=true] .lp-apps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#lp-dark .lp-tools .lp-iconbtn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 42px;box-sizing:border-box;line-height:1;gap:0}
+#lp-dark .lp-iconbtn>svg{display:block;flex-shrink:0;margin:0;position:static;transform:none}
+
+#lp-dark .lp-hostname-editor{display:flex;align-items:flex-end;gap:10px;margin-top:18px;flex-wrap:wrap}#lp-dark .lp-hostname-editor .lp-field{flex:1;min-width:170px;margin:0}#lp-dark .lp-hostname-editor button{min-height:46px}

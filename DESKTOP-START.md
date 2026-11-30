@@ -1,12 +1,12 @@
-# 电脑控制端 0.3.1
+# 电脑控制端 0.3.2
 
 ## 开始使用
 
-Mac 使用 `launchpad-companion-0.3.1-mac-arm64.dmg`，打开后将「启动台控制端」拖到 Applications，再从 Applications 打开。适用于 Apple 芯片。Windows x64 运行 `launchpad-companion-0.3.1-windows-x64-setup.exe`，按向导安装。
+Mac 使用 `launchpad-companion-0.3.2-mac-arm64.dmg`，打开后将「启动台控制端」拖到 Applications，再从 Applications 打开。适用于 Apple 芯片。Windows x64 运行 `launchpad-companion-0.3.2-windows-x64-setup.exe`，按向导安装。
 
 更新前在菜单栏 / 托盘选择「退出控制端」，关闭窗口只会隐藏。旧版命令行控制端应按 Ctrl+C 停止，避免端口 43120 冲突。新版保留原有平板授权。
 
-平板也升级到 `launchpad-0.3.1-debug.apk`。两端同一局域网时，平板新增设备会自动搜索电脑；选择后输入电脑端六位配对码。授权后的平板自动连接，不需要每次输入码。十分钟的配对码有效期不影响已配对设备。
+平板也升级到 `launchpad-0.3.2-android.apk`。两端同一局域网时，平板新增设备会自动搜索电脑；选择后输入电脑端六位配对码。授权后的平板自动连接，不需要每次输入码。十分钟的配对码有效期不影响已配对设备。
 
 如未发现电脑，手动填入完整连接地址。路由器需允许设备互访；访客 Wi-Fi、AP 隔离、跨子网或组播限制会影响自动发现。
 
@@ -31,3 +31,5 @@ Mac 锁屏与应用启动不再依赖模拟按键。媒体控制可能需要辅�
 Mac 包为 ad hoc 签名、未 Apple 公证；Windows 包未签名。Windows 安装、自启动与系统操作以及小米平板的完整发现 / 重连链路尚待实机验证，详见 `BUILD-VERIFICATION.md`。
 
 旧的 `launchpad-desktop-mac-arm64.zip`、`launchpad-desktop-windows-x64.zip` 为 0.1.0 便携命令行包，不含后续修复；0.2.0 安装包也不含本次启动历史、自动发现和 Apifox / 锁屏修复。
+
+主机显示名称可在电脑控制端或平板的「设备中心 → 管理应用」中修改，不更改系统主机名。Mac 默认开启「锁屏后保持连接」，服务退出时自动释放保活。

@@ -36,8 +36,16 @@ export async function createAgent(options = {}) {
     if (force || !scanTime || Date.now() - scanTime > 60000) { installed = await platform.listInstalledApps(); scanTime = Date.now(); }
     return [...new Map([...installed, ...config.apps].map(app => [app.id, app])).values()];
   }
-  const info = () => ({ id: config.id, name: platform.system.name, os: platform.system.os, version: '0.3.1', actions: platform.actions, publicKey });
+  const info = () => ({ id: config.id, name: config.displayName || platform.system.name, os: platform.system.os, version: '0.3.2', actions: platform.actions, publicKey });
   let discovery, discoveryError = '';
+  function refreshDiscovery() {
+    discovery?.close(); discovery=undefined;
+    if (options.discovery !== false && server.listening) discovery=createDiscovery(info(),server.address().port,error=>discoveryError=error);
+  }
+  async function rename(name) {
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 80) throw new Error('请填写 1–80 字的主机显示名称');
+    config.displayName=name.trim(); await save(); refreshDiscovery(); return info();
+  }
   const publicApp = app => ({ id: app.id, name: app.name, path: app.target, kind: app.kind });
   function json(res, status, data) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(data)); }
   async function body(req) {
@@ -87,6 +95,7 @@ export async function createAgent(options = {}) {
           const metrics = platform.getMetrics ? await platform.getMetrics().catch(() => null) : null;
           return json(res, 200, { ...info(), audio, metrics });
         }
+        if (url.pathname === '/api/name' && req.method === 'POST') return json(res,200,await rename((await body(req)).name));
         if (url.pathname === '/api/discover' && req.method === 'GET') return json(res, 200, { computers: discovery?.list() || [], error: discoveryError });
         if (url.pathname === '/api/history' && req.method === 'GET') return json(res, 200, history.list({ appId: url.searchParams.get('appId'), status: url.searchParams.get('status'), limit: url.searchParams.get('limit') }));
         if (url.pathname === '/api/history' && req.method === 'DELETE') { await history.clear(); return json(res, 200, { ok: true }); }
@@ -136,16 +145,16 @@ export async function createAgent(options = {}) {
       res.writeHead(200, { 'Content-Type': types[path.extname(filename)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' http: https:; object-src 'none'; frame-ancestors 'none'" }); res.end(data);
     } catch (error) { json(res, error.status || 400, { error: operationError(error) }); }
   });
-  server.on('listening', () => { if (options.discovery !== false) discovery = createDiscovery(info(), server.address().port, error => discoveryError = error); });
+  server.on('listening', refreshDiscovery);
   server.on('close', () => discovery?.close());
-  return { server, info, get discoveryError() { return discoveryError; }, get pairCode() { return pairCode; }, get pairExpiry() { return pairExpiry; }, listDevices() { return config.devices.map(({ tokenHash, ...device }) => device); }, async revokeDevice(id) { config.devices = config.devices.filter(d => d.id !== id); await save(); }, renewPairing() { const previous = pairCode; do { pairCode = String(randomInt(100000, 1000000)); } while (pairCode === previous); pairExpiry = Date.now() + 10 * 60 * 1000; attempts.clear(); }, async revokeAll() { config.devices = []; await save(); }, dataDir };
+  return { server, info, rename, refreshDiscovery, get discoveryError() { return discoveryError; }, get pairCode() { return pairCode; }, get pairExpiry() { return pairExpiry; }, listDevices() { return config.devices.map(({ tokenHash, ...device }) => device); }, async revokeDevice(id) { config.devices = config.devices.filter(d => d.id !== id); await save(); }, renewPairing() { const previous = pairCode; do { pairCode = String(randomInt(100000, 1000000)); } while (pairCode === previous); pairExpiry = Date.now() + 10 * 60 * 1000; attempts.clear(); }, async revokeAll() { config.devices = []; await save(); }, dataDir };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT || 43120);
   const agent = await createAgent();
   agent.server.listen(port, process.env.LAUNCHPAD_HOST || '0.0.0.0', () => {
-    console.log('\n启动台控制端 0.3.1 · ' + agent.info().name);
+    console.log('\n启动台控制端 0.3.2 · ' + agent.info().name);
     for (const entries of Object.values(os.networkInterfaces())) for (const entry of entries || []) if (entry.family === 'IPv4' && !entry.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(entry.address)) console.log('平板连接地址：http://' + entry.address + ':' + port);
     console.log('本机界面：http://127.0.0.1:' + port);
     console.log('临时配对码：' + agent.pairCode + '（10 分钟有效）');

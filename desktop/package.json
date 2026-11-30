@@ -1,7 +1,7 @@
 {
   "name": "launchpad-companion",
   "productName": "启动台控制端",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "启动台电脑控制端",
   "author": "Launchpad",
   "main": "main.cjs",
@@ -31,7 +31,8 @@
       "trayTemplate.png",
       "tray.png",
       "package.json",
-      "icon.png"
+      "icon.png",
+      "service-power.cjs"
     ],
     "extraResources": [
       {
@@ -79,9 +80,9 @@
     },
     "win": {
       "target": "nsis",
-      "signAndEditExecutable": false,
       "artifactName": "launchpad-companion-${version}-windows-${arch}-setup.${ext}",
-      "icon": "icon.png"
+      "icon": "icon.png",
+      "signExecutable": false
     },
     "nsis": {
       "oneClick": false,
