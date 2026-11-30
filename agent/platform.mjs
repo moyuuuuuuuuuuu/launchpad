@@ -1,3 +1,5 @@
+import { openShortcut } from './extended-platform.mjs';
+export { getAudioDevices, setAudioDevice, setMicrophoneMuted, readClipboard, writeClipboard, wakeDisplay, validateShortcut } from './extended-platform.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readdir, stat, readFile } from 'node:fs/promises';
@@ -79,6 +81,7 @@ export async function validateCustomApp(name, target) {
 }
 
 export async function launchApp(app) {
+  if (['website','folder'].includes(app.kind)) return openShortcut(app);
   if (platform === 'darwin') {
     if (!(await stat(app.target).catch(() => null))) throw new Error('应用路径已失效，请重新选择电脑上安装的应用');
     const result = await run('/usr/bin/osascript', ['-l', 'JavaScript', path.join(helpers, 'focus-mac.js'), app.target]);

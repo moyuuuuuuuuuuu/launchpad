@@ -2,6 +2,9 @@ package com.moyuu.launchpad;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import java.io.OutputStream;
 import android.content.ActivityNotFoundException;
 import android.os.Bundle;
 import android.content.pm.ActivityInfo;
@@ -46,10 +49,13 @@ public class MainActivity extends Activity {
     private static final String ORIGIN = "launchpad.local";
     private static final String KEY_ALIAS = "launchpad-local-state";
     private WebView web;
+    private volatile boolean foreground;
     private boolean keepAwake = true;
     private float brightness = -1;
     private ValueCallback<Uri[]> fileCallback;
-    private static final int PICK_MEDIA = 21;
+    private static final int PICK_MEDIA = 21, SAVE_TRANSFER = 22;
+    private boolean pickingTransfer;
+    private String pendingSaveId, pendingSaveData;
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private ComputerDiscovery discovery;
 
@@ -92,7 +98,9 @@ public class MainActivity extends Activity {
                 fileCallback = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT); intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("*/*");
-                intent.putExtra(Intent.EXTRA_MIME_TYPES, params.getAcceptTypes());
+                String[] types = params.getAcceptTypes();
+                pickingTransfer = types.length == 0 || types[0].isEmpty() || types[0].equals("*/*");
+                if (!pickingTransfer) intent.putExtra(Intent.EXTRA_MIME_TYPES, types);
                 try { startActivityForResult(intent, PICK_MEDIA); }
                 catch (ActivityNotFoundException error) { fileCallback.onReceiveValue(null); fileCallback = null; }
                 return true;
@@ -112,15 +120,26 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SAVE_TRANSFER && pendingSaveId != null) {
+            final String id = pendingSaveId, encoded = pendingSaveData; pendingSaveId = null; pendingSaveData = null;
+            final Uri destination = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            if (destination == null) { callback(id,null,"已取消保存"); return; }
+            io.execute(() -> { try (OutputStream output = getContentResolver().openOutputStream(destination,"wt")) {
+                if (output == null) throw new Exception("无法打开保存位置");
+                byte[] bytes = Base64.decode(encoded,Base64.NO_WRAP);
+                if (bytes.length > 20*1024*1024) throw new Exception("文件超过 20 MB");
+                output.write(bytes); callback(id,"{\"ok\":true}",null);
+            } catch (Exception error) { callback(id,null,"保存失败："+error.getMessage()); } }); return;
+        }
         if (requestCode != PICK_MEDIA || fileCallback == null) return;
         Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
         if (uri != null) {
             try {
                 String mime = "content".equals(uri.getScheme()) ? getContentResolver().getType(uri) : null;
-                if (mime == null || !(mime.startsWith("image/") || mime.equals("video/mp4") || mime.equals("video/webm"))) uri = null;
+                if (!pickingTransfer && (mime == null || !(mime.startsWith("image/") || mime.equals("video/mp4") || mime.equals("video/webm")))) uri = null;
             } catch (SecurityException error) { uri = null; }
         }
-        fileCallback.onReceiveValue(uri == null ? null : new Uri[]{uri}); fileCallback = null;
+        fileCallback.onReceiveValue(uri == null ? null : new Uri[]{uri}); fileCallback = null; pickingTransfer = false;
     }
 
     private WebResourceResponse response(int code, String mime, String value) {
@@ -134,12 +153,12 @@ public class MainActivity extends Activity {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowManager.LayoutParams params = getWindow().getAttributes(); params.screenBrightness = brightness; getWindow().setAttributes(params);
     }
-    @Override protected void onResume() { super.onResume(); if (web != null) { web.onResume(); fullscreen(); applyScreen(); } }
-    @Override protected void onPause() { super.onPause(); if (discovery != null) discovery.stop(); if (web != null) web.onPause(); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
+    @Override protected void onResume() { super.onResume(); foreground=true; if (web != null) { web.onResume(); fullscreen(); applyScreen(); } }
+    @Override protected void onPause() { foreground=false; if(web!=null)web.evaluateJavascript("window.launchpadSuspend && window.launchpadSuspend()",null); super.onPause(); if (discovery != null) discovery.stop(); if (web != null) web.onPause(); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused) fullscreen(); }
     @Override public void onConfigurationChanged(Configuration configuration) { super.onConfigurationChanged(configuration); }
     @Override public void onBackPressed() { web.evaluateJavascript("window.launchpadBack && window.launchpadBack()", null); }
-    @Override protected void onDestroy() { if (discovery != null) discovery.stop(); if (fileCallback != null) fileCallback.onReceiveValue(null); fileCallback = null; io.shutdownNow(); if (web != null) { web.removeJavascriptInterface("LaunchpadNative"); web.destroy(); } super.onDestroy(); }
+    @Override protected void onDestroy() { if (discovery != null) discovery.stop(); if (fileCallback != null) fileCallback.onReceiveValue(null); fileCallback = null; pendingSaveId=null; pendingSaveData=null; io.shutdownNow(); if (web != null) { web.removeJavascriptInterface("LaunchpadNative"); web.destroy(); } super.onDestroy(); }
 
     private synchronized SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore"); store.load(null);
@@ -153,6 +172,21 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> { if (!isFinishing() && web != null) web.evaluateJavascript(script, null); });
     }
     public class NativeBridge {
+        @JavascriptInterface public void readLocalClipboard(String id) { runOnUiThread(() -> { try {
+            ClipboardManager manager = (ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            CharSequence text = manager.hasPrimaryClip() && manager.getPrimaryClip().getItemCount()>0 ? manager.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this) : "";
+            if(text.toString().getBytes(StandardCharsets.UTF_8).length>200000)throw new Exception("本机剪贴板文字过长");
+            callback(id,new JSONObject().put("text",text.toString()).toString(),null);
+        } catch(Exception error){callback(id,null,error.getMessage());} }); }
+        @JavascriptInterface public void writeLocalClipboard(String id,String text) { runOnUiThread(() -> { if(text.getBytes(StandardCharsets.UTF_8).length>200000){callback(id,null,"文字超过 200 KB");return;} ClipboardManager manager=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);manager.setPrimaryClip(ClipData.newPlainText("启动台",text));callback(id,"{\"ok\":true}",null); }); }
+        @JavascriptInterface public void saveFile(String id,String name,String encoded) { runOnUiThread(() -> {
+            if(pendingSaveId!=null){callback(id,null,"请先完成上一个文件的保存");return;}
+            if(name==null||name.length()>240||name.contains("/")||name.contains("\\")||encoded==null||encoded.length()>27962028){callback(id,null,"文件信息无效或超过 20 MB");return;}
+            pendingSaveId=id;pendingSaveData=encoded;
+            Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/octet-stream");intent.putExtra(Intent.EXTRA_TITLE,name);
+            try{startActivityForResult(intent,SAVE_TRANSFER);}catch(ActivityNotFoundException error){pendingSaveId=null;pendingSaveData=null;callback(id,null,"系统未提供文件保存器");}
+        }); }
+
         @JavascriptInterface public void discover(String id) { discovery.discover(id); }
         @JavascriptInterface public String loadState() {
             String saved = getPreferences(MODE_PRIVATE).getString("encryptedState", "");
@@ -164,7 +198,7 @@ public class MainActivity extends Activity {
             } catch (Exception exception) { return "{}"; }
         }
         @JavascriptInterface public void saveState(String json) {
-            if (json.length() > 300000) return;
+            if (json.length() > 2000000) return;
             try {
                 new JSONObject(json); Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key());
                 String data = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(cipher.doFinal(json.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
@@ -191,13 +225,14 @@ public class MainActivity extends Activity {
                 try {
                     URL url = new URL(address);
                     if (!(url.getProtocol().equals("http") || url.getProtocol().equals("https")) || url.getUserInfo() != null || !url.getPath().startsWith("/api/")) throw new Exception("电脑地址无效");
+                    if (url.getPath().equals("/api/execute") && !foreground) throw new Exception("启动台已进入后台，场景已暂停");
                     String host = url.getHost();
                     if (!host.equals("localhost") && !host.matches("[0-9.]+")) throw new Exception("请使用电脑的局域网 IPv4 地址");
                     InetAddress ip = InetAddress.getByName(host);
                     if (!(ip.isSiteLocalAddress() || ip.isLoopbackAddress() || ip.isLinkLocalAddress())) throw new Exception("当前版本仅连接局域网内的电脑");
                     if (!(method.equals("GET") || method.equals("POST") || method.equals("DELETE"))) throw new Exception("请求方法无效");
                     connection = (HttpURLConnection)url.openConnection(); connection.setInstanceFollowRedirects(false);
-                    connection.setConnectTimeout(6000); connection.setReadTimeout(16000); connection.setRequestMethod(method);
+                    connection.setConnectTimeout(6000); connection.setReadTimeout(url.getPath().equals("/api/execute") ? 30000 : 20000); connection.setRequestMethod(method);
                     connection.setRequestProperty("Accept", "application/json");
                     if (!token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
                     if (!body.isEmpty()) { connection.setDoOutput(true); connection.setRequestProperty("Content-Type", "application/json"); try (var out = connection.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); } }

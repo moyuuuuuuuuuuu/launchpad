@@ -1,6 +1,9 @@
 #import <AppKit/AppKit.h>
 #include <dlfcn.h>
 #include <stdio.h>
+#include <sys/stat.h>
+#import "audio-mac.h"
+#import "switcher-mac.h"
 
 static void json(id value) {
     NSData *data = [NSJSONSerialization dataWithJSONObject:value options:0 error:nil];
@@ -9,6 +12,13 @@ static void json(id value) {
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         NSString *command = argc > 1 ? @(argv[1]) : @"";
+        if ([command isEqualToString:@"switcher"]) return switchWorker();
+        if ([command isEqualToString:@"audio-devices"]) { json(audioSnapshot());return 0; }
+        if ([command isEqualToString:@"audio-select"] && argc==4) { if(!selectAudio([@(argv[2]) isEqualToString:@"input"],@(argv[3]))){fputs("无法切换音频设备，请确认设备仍已连接\n",stderr);return 2;}json(audioSnapshot());return 0; }
+        if ([command isEqualToString:@"mic-mute"] && argc==3) {if(!setMicMuted([@(argv[2]) isEqualToString:@"true"])){fputs("当前麦克风不支持系统静音，请检查设备控制软件\n",stderr);return 2;}json(micStatus());return 0;}
+        if ([command isEqualToString:@"clipboard-read"]) {json(@{@"text":[NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] ?: @""});return 0;}
+        if ([command isEqualToString:@"clipboard-write"]) {NSData *data=[NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile];NSString *text=[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];if(!text||data.length>200000)return 2;[NSPasteboard.generalPasteboard clearContents];[NSPasteboard.generalPasteboard setString:text forType:NSPasteboardTypeString];json(@{@"ok":@YES});return 0;}
+        if ([command isEqualToString:@"wake-display"]) {IOPMAssertionID assertion=0;IOReturn code=IOPMAssertionDeclareUserActivity(CFSTR("Launchpad wake display"),kIOPMUserActiveLocal,&assertion);if(code!=kIOReturnSuccess)return 2;json(@{@"ok":@YES});return 0;}
         if ([command isEqualToString:@"lock"] || [command isEqualToString:@"check-lock"]) {
             void *framework = dlopen("/System/Library/PrivateFrameworks/login.framework/login", RTLD_LAZY);
             void (*lockScreen)(void) = framework ? dlsym(framework, "SACLockScreenImmediate") : NULL;

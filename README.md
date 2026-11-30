@@ -1,42 +1,39 @@
-# 启动台 0.3.2
+# 启动台 0.4.0
 
 把闲置 Android 平板变成 Windows / Mac 的局域网控制台。平板内置离线界面；电脑端在本机执行应用启动、切换和系统操作。
 
-本版修复 Windows 提示乱码与默认图标、应用管理、紧凑布局、附近设备状态、屏保滚动和 Mac 锁屏后的空闲休眠。Android、Mac 和 Windows 发布版本统一为 0.3.2。iPhone / iPad 工程见 [iOS 安装说明](ios/README.md)，当前尚无可安装 IPA。详细变化见 [0.3.2 更新说明](UPDATE-0.3.2.md)。
+本版新增跨电脑场景、声音输出和麦克风输入设备切换、麦克风静音、应用拖动排序、多选添加、网站 / 文件夹入口、双向文字剪贴板、文件传输及首页应用切换滑动区。Android、Mac、Windows 均需更新到 0.4.0。iPhone / iPad 工程见 [iOS 安装说明](ios/README.md)，当前尚无可安装 IPA。
 
-[下载安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.3.2) · [全部版本](https://github.com/moyuuuuuuuuuuu/launchpad/releases)
+[下载安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.0) · [全部版本](https://github.com/moyuuuuuuuuuuu/launchpad/releases)
 
 | 平台 | 下载 |
 | --- | --- |
-| Android 8.0+ | [APK 测试包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.3.2/launchpad-0.3.2-android.apk) |
-| macOS · Apple 芯片 | [DMG 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.3.2/launchpad-companion-0.3.2-mac-arm64.dmg) |
-| Windows · x64 | [EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.3.2/launchpad-companion-0.3.2-windows-x64-setup.exe) |
+| Android 8.0+ | [APK 测试包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.0/launchpad-0.4.0-android.apk) |
+| macOS 13+ · Apple 芯片 | [DMG 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.0/launchpad-companion-0.4.0-mac-arm64.dmg) |
+| Windows · x64 | [EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.0/launchpad-companion-0.4.0-windows-x64-setup.exe) |
 
 ## 安装和升级
 
-1. 平板安装 `launchpad-0.3.2-android.apk`。最低 Android 8.0；与前版使用相同测试签名，可直接覆盖安装，保留配置。
-2. Mac 使用 `launchpad-companion-0.3.2-mac-arm64.dmg`，拖入 Applications 后打开，适用于 Apple 芯片。Windows x64 使用 `launchpad-companion-0.3.2-windows-x64-setup.exe`。
+1. 平板安装 `launchpad-0.4.0-android.apk`。最低 Android 8.0；与前版使用相同测试签名，可直接覆盖安装，保留配置。
+2. Mac 使用 `launchpad-companion-0.4.0-mac-arm64.dmg`，拖入 Applications 后打开，适用于 Apple 芯片。Windows x64 使用 `launchpad-companion-0.4.0-windows-x64-setup.exe`。
 3. 更新电脑端前，从菜单栏 / 托盘中彻底退出旧版；关闭窗口只会隐藏软件。旧命令行版用 Ctrl+C 退出。新版读取原有配对数据。
 4. 两台设备连接同一局域网。在平板点「新增设备」，选择自动发现的电脑，再输入电脑端六位配对码。首次配对后才能控制电脑。
 5. 搜索不到时，可手动输入电脑端显示的 `http://局域网IP:43120`。配对码十分钟有效，可在电脑端刷新。
 
 Mac 为 ad hoc 签名、未 Apple 公证；Windows 安装包未签名。当前是个人开发测试版。桌面端内置运行环境，无需另外安装 Node.js。
 
-## 0.3.0 的变化
+## 场景与常用功能
 
-- 采用新的炭黑宽卡片界面，统一主界面、设备中心、应用详情、偏好设置与电脑控制端。
-- 设备中心读取真实 CPU、内存和请求响应时间；指标不可用时显示空缺。响应时间包含电脑端处理时间。
-- 首页点应用直接打开或切换；点右下角详情或长按进入详情，可查看运行状态及启动记录。
-- 新增按电脑保存的应用历史：记录启动、窗口切换、失败原因和时间，支持搜索、结果筛选与再次打开。电脑保留最近 1000 条，历史页展示最近 200 条；清空需确认。
-- 电脑端通过 mDNS / DNS-SD 发布 `_launchpad._tcp` 服务；Android 使用系统 NSD 自动发现电脑。首次仍需配对码，已配对电脑会自动重连。
-- 电脑地址变化时重新发现，并先验证配对时保存的电脑身份，再发送授权凭证。多网卡电脑优先选择与平板同一子网的地址。电脑端监测网络地址变化并更新服务公告。
-- Mac 锁屏改为调用系统锁屏入口，不再模拟 Control+Command+Q。打包后的控制端可检查锁屏组件是否可用。
-- 修复 Apifox 等应用报 `Application can't be found`：按 `.app` 路径启动，运行中的应用通过 AppKit 激活。
-- 错误提示改为可操作的说明，不再把整段系统命令与路径显示在平板上。
-
-旧版授权升级后可继续使用。请在地址仍有效时至少连接新版电脑端一次，以保存电脑身份。如果升级时电脑 IP 已变化，可从发现列表重新选择并输入配对码，已有应用按钮会按电脑身份保留。
-
-启动历史从本版开始积累，旧版未记录的操作无法补回。
+- 首页「我的场景」或顶部「场景」可新建、编辑、复制和删除场景。每一步绑定已配对电脑，支持打开应用 / 网站 / 文件夹、锁屏、唤醒屏幕、切换音频输入 / 输出、音量、麦克风静音和等待。最多 24 个场景，每个 30 步。
+- 场景步骤可拖动排序，也可用上移 / 下移按钮调整。执行显示逐步进度；失败默认暂停，可重试、跳过或停止后续步骤。进入后台暂停；应用重新启动后不自动重放中断步骤。重复请求在电脑端 30 分钟内去重，电脑端重启后去重记录不保留。
+- 场景在平板本机保存，可在场景页手动备份到当前电脑 / 合并导入。备份只包含电脑 ID 与操作配置，不包含配对凭证。跨电脑执行由前台启动台协调，需要保持启动台前台运行。
+- 首页应用区点「排序」后拖动卡片，再点「完成排序」。键盘方向键也可调整；顺序按电脑分别保存。「添加应用」支持多选，已有应用标记为已添加。
+- 首页「网站 / 文件夹」添加目标电脑上的快捷入口；网站仅支持 HTTP / HTTPS，文件夹需要完整路径。随后也可以在场景中选择。
+- 「声音设备」切换系统默认输出和默认麦克风输入。「麦克风静音」作用于默认输入设备；Mac 优先使用原生静音，不支持时保存输入增益并降为零，取消后恢复。应用单独指定设备时需在对应应用内调整。
+- 「唤醒屏幕」仅供控制服务仍在线、电脑锁定且屏幕熄灭时使用；保持锁屏，需要在电脑上自行解锁。不提供系统睡眠或关机后的网络唤醒。
+- 首页独立滑动区：按住打开 Mac Command+Tab / Windows Alt+Tab，左右滑动选应用，松开确认，移出区域或取消手势则取消。键盘左右选择，Enter 确认，Escape 取消。断开连接后有服务器和原生组件双重超时释放；Mac 需要辅助功能权限，锁屏时不能切换。
+- 「文字剪贴板」提供电脑读取 / 写入、本机读取 / 复制，仅点击时传输，最多 200 KB 文本，不后台监控。
+- 「文件传输」每个文件最多 20 MB，分片传送并校验 SHA-256。平板发送的文件保存在电脑「下载 / 启动台传输」，同名文件不会覆盖；接收文件不会自动删除。电脑发送需在电脑控制端选择文件，平板再下载到所选位置；电脑端待发送副本保留 24 小时，原文件保留。已配对平板均可获取电脑明确选择的待发送文件。
 
 ## 显示与个性化
 
@@ -82,6 +79,8 @@ CLI 端口使用 `PORT`，桌面软件端口使用 `LAUNCHPAD_PORT`，默认均�
 
 ```sh
 node --test agent/test/*.test.mjs
+npm ci --prefix tests/ui
+npm test --prefix tests/ui
 ```
 
 Android 使用 JDK 17、SDK Platform 35 / Build Tools 35.0.0，设置 `ANDROID_HOME` 后：

@@ -86,3 +86,14 @@ ipcMain.handle('desktop:test', async (event, action) => { trusted(event); if (![
 ipcMain.handle('desktop:keepAvailable', async (event, value) => { trusted(event); desktopSettings.keepAvailable = !!value; await fs.mkdir(path.dirname(settingsPath()), {recursive:true}); await fs.writeFile(settingsPath(), JSON.stringify(desktopSettings)); servicePower.update(process.platform === 'darwin' && !!value && !!agent?.server.listening); return snapshot(); });
 
 ipcMain.handle('desktop:rename', async (event,name) => { trusted(event); if (!agent) throw new Error('请先启动控制服务'); await agent.rename(name); return snapshot(); });
+
+ipcMain.handle('desktop:shareFiles', async event => {
+  trusted(event); if(!agent)throw new Error('请先启动服务');
+  const selected = await dialog.showOpenDialog(window, {title:'发送文件给已配对平板',properties:['openFile','multiSelections'],message:'每个文件最多 20 MB，选择后已配对平板可在“文件传输”中下载。待发送副本保留 24 小时。'});
+  if(selected.canceled)return {cancelled:true};
+  return {files:await agent.transfers.share(selected.filePaths)};
+});
+ipcMain.handle('desktop:openReceived', async event => {
+  trusted(event);if(!agent)throw new Error('请先启动服务');
+  await fs.mkdir(agent.transfers.receiveDir,{recursive:true});const error=await shell.openPath(agent.transfers.receiveDir);if(error)throw new Error(error);
+});

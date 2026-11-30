@@ -42,3 +42,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 $('#keep-available').addEventListener('change', async e => { try { render(await window.desktop.keepAvailable(e.target.checked)); } catch (error) { notice(error.message); refresh(); } });
 
 $('#save-name').addEventListener('click', async () => { try { render(await window.desktop.rename($('#computer-name').value)); notice('已更改主机显示名称'); } catch(error) { notice(error.message); } });
+
+$('#share-files').addEventListener('click',async()=>{try{const result=await window.desktop.shareFiles();if(!result.cancelled)notice('已准备 '+result.files.length+' 个文件，请在平板“文件传输”中下载');}catch(error){notice(error.message);}});
+$('#open-received').addEventListener('click',async()=>{try{await window.desktop.openReceived();}catch(error){notice(error.message);}});

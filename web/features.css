@@ -1,0 +1,604 @@
+/* Scene cards share the tablet's existing atmosphere, theme and accent. */
+#lp-dark .sf-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#lp-dark .sf-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 12px 0 24px;
+}
+#lp-dark .sf-scene {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--card-border);
+  border-radius: 22px;
+  padding: 21px;
+  background: radial-gradient(
+      ellipse at 100% 0,
+      rgba(var(--accent-rgb), 0.08),
+      transparent 65%
+    ),
+    var(--card-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#lp-dark .sf-scene:nth-child(3n + 2) {
+  background: radial-gradient(ellipse at 100% 0, #7ec9a50b, transparent 65%),
+    var(--card-bg);
+}
+#lp-dark .sf-scene:nth-child(3n) {
+  background: radial-gradient(ellipse at 100% 0, #e9ad7410, transparent 65%),
+    var(--card-bg);
+}
+#lp-dark .sf-scene h3 {
+  margin: 4px 0 0;
+  font-weight: 500;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+#lp-dark .sf-art {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: rgba(var(--accent-rgb), 0.09);
+  color: var(--accent);
+  border: 1px solid rgba(var(--accent-rgb), 0.12);
+}
+#lp-dark .sf-more {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 10px;
+}
+#lp-dark .sf-description {
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 36px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#lp-dark .sf-run {
+  border: 0;
+  border-top: 1px solid var(--card-border);
+  color: inherit;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 0 0;
+  margin-top: auto;
+  min-height: 42px;
+  font-size: 14px;
+}
+#lp-dark .sf-run span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#lp-dark .sf-run small {
+  color: var(--muted);
+  font-size: 12px;
+}
+#lp-dark .sf-run svg {
+  width: 15px;
+  height: 15px;
+}
+#lp-dark .sf-tools {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+#lp-dark .sf-tools .lp-localbutton {
+  font-size: 13px;
+  background: var(--card-bg);
+  padding: 10px 13px;
+}
+#lp-dark .sf-tools .lp-localbutton svg {
+  width: 17px;
+  height: 17px;
+}
+#lp-dark .sf-tools [aria-pressed="true"] {
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), 0.4);
+}
+#lp-dark .sf-empty {
+  grid-column: 1/-1;
+  padding: 20px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+#lp-dark .sf-empty p {
+  margin: 0;
+}
+#lp-dark .sf-empty small {
+  font-size: 13px;
+}
+#lp-dark .sf-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin: 20px 0 28px;
+}
+#lp-dark .sf-page-head h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 500;
+}
+#lp-dark .sf-page-head p {
+  margin: 7px 0 0;
+}
+#lp-dark .sf-editor-grid {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 34px;
+}
+#lp-dark .sf-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+#lp-dark .sf-meta label {
+  margin: 0;
+}
+#lp-dark .sf-editor-grid h2 {
+  font-size: 17px;
+  font-weight: 500;
+  margin: 0 0 14px;
+}
+#lp-dark .sf-summary {
+  padding: 16px 0;
+  border-top: 1px solid var(--card-border);
+  color: var(--muted);
+  font-size: 12px;
+}
+#lp-dark .sf-summary p {
+  color: inherit;
+  margin: 7px 0;
+  overflow-wrap: anywhere;
+}
+#lp-dark .sf-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+#lp-dark .sf-step {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 13px 15px;
+  min-width: 0;
+  background: var(--card-bg);
+}
+#lp-dark .sf-step > div {
+  min-width: 0;
+}
+#lp-dark .sf-step p {
+  font-size: 14px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#lp-dark .sf-step small {
+  font-size: 12px;
+  color: var(--muted);
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+#lp-dark .sf-step-number {
+  flex: 0 0 22px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  display: grid;
+  place-items: center;
+}
+#lp-dark .sf-step-main {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 42px;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+#lp-dark .sf-step-controls {
+  display: flex;
+  gap: 0;
+  margin-left: auto;
+  flex-wrap: wrap;
+  max-width: 114px;
+}
+#lp-dark .sf-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  min-height: 40px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  padding: 8px;
+  flex-shrink: 0;
+}
+#lp-dark .sf-icon svg {
+  width: 16px;
+  height: 16px;
+}
+#lp-dark .sf-add {
+  width: 100%;
+  border: 1px dashed rgba(var(--accent-rgb), 0.2);
+  background: transparent;
+}
+#lp-dark .sf-danger,
+#lp-dark .sf-error {
+  color: #db929f;
+}
+#lp-dark[data-theme="light"] .sf-danger,
+#lp-dark[data-theme="light"] .sf-error {
+  color: #a34057;
+}
+#lp-dark .sf-current-run {
+  width: 100%;
+  border: 1px solid rgba(var(--accent-rgb), 0.25);
+  padding: 14px 18px;
+  background: rgba(var(--accent-rgb), 0.06);
+  color: var(--accent);
+  border-radius: 13px;
+  text-align: left;
+  margin-bottom: 20px;
+  min-height: 44px;
+}
+#lp-dark .sf-run-region {
+  max-width: 720px;
+  margin: 0 auto;
+}
+#lp-dark .sf-run-state {
+  color: var(--muted);
+  font-size: 15px;
+}
+#lp-dark .sf-progress {
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--card-border);
+  margin: 12px 0 22px;
+  color: var(--accent);
+}
+#lp-dark .sf-progress::-webkit-progress-bar {
+  background: var(--card-border);
+}
+#lp-dark .sf-progress::-webkit-progress-value {
+  background: var(--accent);
+  transition: width 0.25s;
+}
+#lp-dark .sf-progress::-moz-progress-bar {
+  background: var(--accent);
+}
+#lp-dark .sf-run-region .sf-step {
+  margin: 10px 0;
+}
+#lp-dark .sf-step[data-status="active"] {
+  border-color: rgba(var(--accent-rgb), 0.4);
+}
+#lp-dark .sf-step[data-status="done"] .sf-step-number {
+  color: #7ec9a5;
+}
+#lp-dark .sf-step[data-status="failed"] {
+  border-color: #d38b984a;
+}
+#lp-dark .sf-step[data-status="skipped"] {
+  opacity: 0.6;
+}
+#lp-dark .sf-run-controls {
+  justify-content: flex-end;
+  margin: 20px 0;
+}
+#lp-dark .sf-spin {
+  animation: lp-loading-spin 1s linear infinite;
+}
+#lp-dark .sf-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #08090bb0;
+  backdrop-filter: blur(14px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#lp-dark .sf-dialog {
+  background: #17181d;
+  color: inherit;
+  border: 1px solid var(--card-border);
+  border-radius: 24px;
+  width: 100%;
+  max-width: 650px;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  padding: 25px;
+  overscroll-behavior: contain;
+  box-shadow: 0 20px 90px #0005;
+}
+#lp-dark[data-theme="light"] .sf-dialog {
+  background: #f8f8fb;
+}
+#lp-dark .sf-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+#lp-dark .sf-dialog-head h2 {
+  font-size: 23px;
+  font-weight: 500;
+  margin: 0;
+}
+#lp-dark .sf-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+#lp-dark .sf-dialog-body .lp-note {
+  margin: 0;
+}
+#lp-dark .sf-dialog-body .lp-field {
+  margin: 0;
+}
+#lp-dark .sf-dialog-body input,
+#lp-dark .sf-dialog-body select {
+  width: 100%;
+  min-width: 0;
+}
+#lp-dark .sf-dialog-body > .lp-localbutton {
+  align-self: flex-start;
+}
+#lp-dark .sf-clipboard {
+  resize: vertical;
+  min-height: 150px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 15px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  line-height: 1.6;
+  width: 100%;
+  box-sizing: border-box;
+}
+#lp-dark .sf-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#lp-dark .sf-file-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border-top: 1px solid var(--card-border);
+  padding: 13px 0;
+  flex-wrap: wrap;
+}
+#lp-dark .sf-file-row > div {
+  flex: 1;
+  min-width: 120px;
+}
+#lp-dark .sf-file-row p {
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#lp-dark .sf-file-row small {
+  color: var(--muted);
+  font-size: 12px;
+}
+#lp-dark[data-sorting="true"] .lp-app-shell {
+  touch-action: none;
+}
+#lp-dark[data-sorting="true"] .lp-apps .lp-pad {
+  border-style: dashed;
+}
+#lp-dark .lp-dragging {
+  opacity: 0.5;
+}
+#lp-dark .lp-drop-target .lp-pad {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
+}
+/* Account for root borders instead of inheriting its outer minimum height. */
+html,
+body {
+  box-sizing: border-box;
+  overscroll-behavior-y: none;
+}
+body {
+  --lp-outside: 24px;
+  --lp-frame-border: 2px;
+}
+#lp-dark {
+  box-sizing: border-box;
+  min-height: calc(100dvh - 2 * var(--lp-outside));
+}
+#lp-dark .lp-inner {
+  box-sizing: border-box;
+  min-height: calc(100dvh - 2 * var(--lp-outside) - var(--lp-frame-border));
+}
+@media (max-width: 1000px) {
+  body {
+    --lp-outside: 14px;
+  }
+  #lp-dark .sf-editor-grid {
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+@media (max-width: 700px) {
+  body {
+    --lp-outside: 0px;
+    --lp-frame-border: 0px;
+  }
+  #lp-dark .sf-cards {
+    grid-template-columns: 1fr;
+  }
+  #lp-dark .sf-scene {
+    padding: 18px;
+    gap: 6px;
+  }
+  #lp-dark .sf-description {
+    min-height: 0;
+  }
+  #lp-dark .sf-editor-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  #lp-dark .sf-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  #lp-dark .sf-summary {
+    grid-column: 1/-1;
+  }
+  #lp-dark .sf-step {
+    padding: 12px;
+    gap: 9px;
+  }
+  #lp-dark .sf-step-controls {
+    max-width: 38px;
+  }
+  #lp-dark .sf-overlay {
+    padding: 12px;
+  }
+  #lp-dark .sf-dialog {
+    padding: 20px;
+    max-height: calc(100dvh - 24px);
+  }
+  #lp-dark .sf-tools .lp-localbutton {
+    flex: 1 1 44%;
+    font-size: 12px;
+  }
+  #lp-dark .sf-page-head h1 {
+    font-size: 23px;
+  }
+}
+@media (max-width: 420px) {
+  body {
+    --lp-outside: 0px;
+  }
+  #lp-dark .sf-meta {
+    grid-template-columns: 1fr;
+  }
+  #lp-dark .sf-dialog {
+    padding: 18px;
+  }
+  #lp-dark .sf-step-controls {
+    max-width: 36px;
+  }
+  #lp-dark .sf-page-head {
+    align-items: flex-start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #lp-dark .sf-spin {
+    animation: none;
+  }
+  #lp-dark .sf-progress::-webkit-progress-value {
+    transition: none;
+  }
+}
+
+#lp-dark .sf-switch-pad {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 20px;
+  border: 1px solid var(--card-border);
+  border-radius: 15px;
+  background: var(--card-bg);
+  color: var(--muted);
+  margin-top: 16px;
+  touch-action: none;
+  user-select: none;
+  font: inherit;
+  font-size: 13px;
+}
+#lp-dark .sf-switch-pad small {
+  font-size: 12px;
+  opacity: 0.8;
+}
+#lp-dark .sf-switch-pad.sf-held {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.06);
+}
+
+html.lp-feature-modal,
+html.lp-feature-modal body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#lp-dark .sf-scene-hosts {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+#lp-dark .sf-host-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+#lp-dark .sf-host-label:before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  background: var(--muted);
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+#lp-dark .sf-host-label[data-online="true"]:before {
+  background: #7ec9a5;
+}

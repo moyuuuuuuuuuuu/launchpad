@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename as renameFile } from 'node:fs/promises';
 import { randomBytes, randomInt, timingSafeEqual, createHash, generateKeyPairSync, createPublicKey, sign } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,9 @@ import * as realPlatform from './platform.mjs';
 import { createHistory } from './history.mjs';
 import { createDiscovery } from './discovery.mjs';
 import { operationError } from './errors.mjs';
+import { createCommands, validateScenes } from './commands.mjs';
+import { createTransfers } from './transfers.mjs';
+import { createSwitcher } from './switcher.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const hash = token => createHash('sha256').update(token).digest('hex');
@@ -26,7 +29,7 @@ export async function createAgent(options = {}) {
   const publicKey = createPublicKey(config.identityKey).export({ format: 'jwk' });
   const history = await createHistory(dataDir);
   let saving = Promise.resolve();
-  function save() { saving = saving.then(() => writeFile(configPath, JSON.stringify(config, null, 2), { mode: 0o600 })); return saving; }
+  function save() { const snapshot=JSON.stringify(config,null,2); saving = saving.catch(()=>{}).then(async()=>{await writeFile(configPath+'.tmp',snapshot,{mode:0o600});await renameFile(configPath+'.tmp',configPath);}); return saving; }
   await save();
   let pairCode = options.pairCode || String(randomInt(100000, 1000000));
   let pairExpiry = Date.now() + 10 * 60 * 1000;
@@ -36,7 +39,10 @@ export async function createAgent(options = {}) {
     if (force || !scanTime || Date.now() - scanTime > 60000) { installed = await platform.listInstalledApps(); scanTime = Date.now(); }
     return [...new Map([...installed, ...config.apps].map(app => [app.id, app])).values()];
   }
-  const info = () => ({ id: config.id, name: config.displayName || platform.system.name, os: platform.system.os, version: '0.3.2', actions: platform.actions, publicKey });
+  const switcher=createSwitcher(options.switcher);
+  const commands = createCommands({platform,catalog,history});
+  const transfers = await createTransfers(dataDir,options.receiveDir);
+  const info = () => ({ id: config.id, name: config.displayName || platform.system.name, os: platform.system.os, version: '0.4.0', capabilities: ['scenes','audioDevices','micMute','clipboard','transfers','wake','switcher'], actions: platform.actions, publicKey });
   let discovery, discoveryError = '';
   function refreshDiscovery() {
     discovery?.close(); discovery=undefined;
@@ -48,9 +54,9 @@ export async function createAgent(options = {}) {
   }
   const publicApp = app => ({ id: app.id, name: app.name, path: app.target, kind: app.kind });
   function json(res, status, data) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(data)); }
-  async function body(req) {
+  async function body(req, limit = 32768) {
     const chunks = []; let length = 0;
-    for await (const chunk of req) { length += chunk.length; if (length > 32768) throw Object.assign(new Error('请求过大'), { status: 413 }); chunks.push(chunk); }
+    for await (const chunk of req) { length += chunk.length; if (length > limit) throw Object.assign(new Error('请求过大'), { status: 413 }); chunks.push(chunk); }
     try { return JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { throw Object.assign(new Error('请求内容格式错误'), { status: 400 }); }
   }
   const server = http.createServer(async (req, res) => {
@@ -95,6 +101,26 @@ export async function createAgent(options = {}) {
           const metrics = platform.getMetrics ? await platform.getMetrics().catch(() => null) : null;
           return json(res, 200, { ...info(), audio, metrics });
         }
+        if (url.pathname === '/api/switcher' && req.method === 'POST') {const input=await body(req);return json(res,200,input.command==='begin'?await switcher.begin(paired.id):await switcher.command(paired.id,input));}
+        if (url.pathname === '/api/audio-devices' && req.method === 'GET') return json(res,200,await platform.getAudioDevices());
+        if (url.pathname === '/api/audio-devices' && req.method === 'POST') { const input=await body(req); return json(res,200,await platform.setAudioDevice(input.direction,input.id)); }
+        if (url.pathname === '/api/microphone' && req.method === 'POST') return json(res,200,await platform.setMicrophoneMuted((await body(req)).muted));
+        if (url.pathname === '/api/wake' && req.method === 'POST') { await platform.wakeDisplay(); return json(res,200,{ok:true}); }
+        if (url.pathname === '/api/clipboard' && req.method === 'GET') { const content=await platform.readClipboard(); if (typeof content.text !== 'string' || Buffer.byteLength(content.text)>200000) throw new Error('电脑剪贴板文字超过 200 KB'); return json(res,200,content); }
+        if (url.pathname === '/api/clipboard' && req.method === 'POST') { await platform.writeClipboard((await body(req,1250000)).text); return json(res,200,{ok:true}); }
+        if (url.pathname === '/api/execute' && req.method === 'POST') return json(res,200,await commands.execute(paired.id,await body(req),paired.name));
+        if (url.pathname === '/api/scenes' && req.method === 'GET') return json(res,200,{scenes:config.scenes || []});
+        if (url.pathname === '/api/scenes' && req.method === 'POST') { config.scenes=validateScenes((await body(req,2100000)).scenes); await save(); return json(res,200,{ok:true}); }
+        if (url.pathname === '/api/files' && req.method === 'GET') return json(res,200,await transfers.list(paired.id));
+        if (url.pathname === '/api/files' && req.method === 'POST') return json(res,200,await transfers.begin(paired.id,await body(req)));
+        const fileRoute=/^\/api\/files\/([a-f0-9]{24})(?:\/(chunk|finish))?$/.exec(url.pathname);
+        if (fileRoute) {
+          const [,id,part]=fileRoute;
+          if (req.method==='DELETE' && !part) return json(res,200,await transfers.remove(paired.id,id));
+          if (req.method==='GET' && part==='chunk') return json(res,200,await transfers.download(id,Number(url.searchParams.get('offset'))));
+          if (req.method==='POST' && part==='chunk') return json(res,200,await transfers.chunk(paired.id,id,await body(req,70000)));
+          if (req.method==='POST' && part==='finish') return json(res,200,await transfers.finish(paired.id,id,await body(req)));
+        }
         if (url.pathname === '/api/name' && req.method === 'POST') return json(res,200,await rename((await body(req)).name));
         if (url.pathname === '/api/discover' && req.method === 'GET') return json(res, 200, { computers: discovery?.list() || [], error: discoveryError });
         if (url.pathname === '/api/history' && req.method === 'GET') return json(res, 200, history.list({ appId: url.searchParams.get('appId'), status: url.searchParams.get('status'), limit: url.searchParams.get('limit') }));
@@ -107,7 +133,7 @@ export async function createAgent(options = {}) {
         }
         if (url.pathname === '/api/apps' && req.method === 'GET') return json(res, 200, { apps: (await catalog(url.searchParams.has('refresh'))).map(publicApp) });
         if (url.pathname === '/api/apps' && req.method === 'POST') {
-          const input = await body(req); const app = await platform.validateCustomApp(input.name, input.path);
+          const input = await body(req); const app = ['website','folder'].includes(input.kind) ? await platform.validateShortcut(input.name,input.path,input.kind) : await platform.validateCustomApp(input.name, input.path);
           config.apps = [...config.apps.filter(a => a.id !== app.id), app]; await save();
           return json(res, 200, publicApp(app));
         }
@@ -146,15 +172,15 @@ export async function createAgent(options = {}) {
     } catch (error) { json(res, error.status || 400, { error: operationError(error) }); }
   });
   server.on('listening', refreshDiscovery);
-  server.on('close', () => discovery?.close());
-  return { server, info, rename, refreshDiscovery, get discoveryError() { return discoveryError; }, get pairCode() { return pairCode; }, get pairExpiry() { return pairExpiry; }, listDevices() { return config.devices.map(({ tokenHash, ...device }) => device); }, async revokeDevice(id) { config.devices = config.devices.filter(d => d.id !== id); await save(); }, renewPairing() { const previous = pairCode; do { pairCode = String(randomInt(100000, 1000000)); } while (pairCode === previous); pairExpiry = Date.now() + 10 * 60 * 1000; attempts.clear(); }, async revokeAll() { config.devices = []; await save(); }, dataDir };
+  server.on('close', () => {discovery?.close();transfers.close();switcher.close();});
+  return { server, info, rename, transfers, refreshDiscovery, get discoveryError() { return discoveryError; }, get pairCode() { return pairCode; }, get pairExpiry() { return pairExpiry; }, listDevices() { return config.devices.map(({ tokenHash, ...device }) => device); }, async revokeDevice(id) { config.devices = config.devices.filter(d => d.id !== id); await save(); }, renewPairing() { const previous = pairCode; do { pairCode = String(randomInt(100000, 1000000)); } while (pairCode === previous); pairExpiry = Date.now() + 10 * 60 * 1000; attempts.clear(); }, async revokeAll() { config.devices = []; await save(); }, dataDir };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT || 43120);
   const agent = await createAgent();
   agent.server.listen(port, process.env.LAUNCHPAD_HOST || '0.0.0.0', () => {
-    console.log('\n启动台控制端 0.3.2 · ' + agent.info().name);
+    console.log('\n启动台控制端 0.4.0 · ' + agent.info().name);
     for (const entries of Object.values(os.networkInterfaces())) for (const entry of entries || []) if (entry.family === 'IPv4' && !entry.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(entry.address)) console.log('平板连接地址：http://' + entry.address + ':' + port);
     console.log('本机界面：http://127.0.0.1:' + port);
     console.log('临时配对码：' + agent.pairCode + '（10 分钟有效）');

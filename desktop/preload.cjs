@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desktop', {
+  shareFiles: () => ipcRenderer.invoke('desktop:shareFiles'),
+  openReceived: () => ipcRenderer.invoke('desktop:openReceived'),
   rename: name => ipcRenderer.invoke('desktop:rename',name),
   keepAvailable: value => ipcRenderer.invoke('desktop:keepAvailable', value),
   state: () => ipcRenderer.invoke('desktop:state'), renew: () => ipcRenderer.invoke('desktop:renew'), retry: () => ipcRenderer.invoke('desktop:retry'),

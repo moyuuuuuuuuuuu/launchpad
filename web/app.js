@@ -13,6 +13,7 @@
   let volumeDragging = false, volumeTarget = null, volumeSync;
   let view = 'home', detailApp = null, historyEntries = [], historyRequest = 0, discoveryPromise = null, discovered = [], lastScan = 0, audioContext;
   let discoveryPhase = 'idle', discoveryError = '', selectedDiscoveryId = '';
+  let features, sorting = false, selectedApps = new Map();
   let saverScroll = {x:0,y:0}, appReturnToManage = false;
   try {
     const stored = JSON.parse(native ? native.loadState() : localStorage.getItem('launchpad-state') || '{}');
@@ -29,13 +30,13 @@
     if (native) {
       return new Promise((resolve, reject) => {
         const id = String(++sequence);
-        const timer = setTimeout(() => { callbacks.delete(id); reject(new Error('连接超时，请确认电脑控制端正在运行')); }, 20000);
+        const timer = setTimeout(() => { callbacks.delete(id); reject(new Error('连接超时，请确认电脑控制端正在运行')); }, endpoint === 'execute' ? 35000 : 20000);
         callbacks.set(id, { resolve, reject, timer });
         native.request(id, method, url, token || '', payload === undefined ? '' : JSON.stringify(payload));
       });
     }
     try {
-      const response = await fetch(url, { method, headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(payload ? { 'Content-Type': 'application/json' } : {}) }, body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(endpoint === 'apps' ? 16000 : 12000) });
+      const response = await fetch(url, { method, headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(payload ? { 'Content-Type': 'application/json' } : {}) }, body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(endpoint === 'execute' ? 32000 : endpoint === 'apps' ? 20000 : 12000) });
       const data = await response.json(); if (!response.ok) throw new Error(data.error || '操作失败'); return data;
     } catch (error) { if (error.name === 'TypeError' || error.name === 'TimeoutError') throw new Error('无法连接电脑，请检查地址、网络和控制端'); throw error; }
   }
@@ -103,11 +104,12 @@
     $('.lp-muteicon').replaceChildren(icon(audio.muted ? 'volume-x' : 'volume-2'));
     $('.lp-play').disabled = !ready;
     $('.lp-trackname').textContent = '系统媒体控制'; $('.lp-artist').textContent = d ? d.name + ' · 播放 / 暂停' : '连接后可用';
-    $$('.lp-apps .lp-pad').forEach(b => b.disabled = !ready);
+    $$('.lp-apps .lp-pad').forEach(b => b.disabled = !ready && !sorting);
     $('.lp-app-count').textContent = '快速访问 ' + (device()?.apps.length || 0);
     $('.lp-detail-launch').disabled = !ready;
     if (view === 'devices') renderDevices();
     if (!root.querySelector('.lp-pairbody').hidden) renderDiscovered();
+    features?.update();
     icons();
   }
   function render() {
@@ -128,18 +130,22 @@
       const kind = document.createElement('span'); kind.className = 'lp-app-kind'; kind.textContent = appKind(app);
       b.append(art, name, kind);
       let timer, held = false;
-      b.addEventListener('pointerdown', () => { held = false; timer = setTimeout(() => { held = true; openDetail(app); }, 600); });
+      b.addEventListener('pointerdown', () => { if(sorting)return; held = false; timer = setTimeout(() => { held = true; openDetail(app); }, 600); });
       for (const name of ['pointerup','pointercancel','pointermove','pointerleave']) b.addEventListener(name, () => clearTimeout(timer));
       b.addEventListener('contextmenu', e => { e.preventDefault(); held = true; openDetail(app); });
-      b.addEventListener('click', () => { if (!held) launch(app, b); held = false; });
+      b.addEventListener('click', () => { if (!held && !sorting) launch(app, b); held = false; });
       const shell = document.createElement('div'); shell.className = 'lp-app-shell';
       const more = document.createElement('button'); more.className = 'lp-details-icon'; more.setAttribute('aria-label', app.name + ' 的详情'); more.append(icon('ellipsis')); more.addEventListener('click', () => openDetail(app));
+      shell.dataset.appId=app.id;
       shell.append(b, more); apps.append(shell);
+      if(sorting) attachSort(shell,app);
     }
     if (device() && !device().apps.length) { const empty = document.createElement('div'); empty.className = 'lp-blankapps'; empty.textContent = '为这台电脑添加常用应用'; const b = document.createElement('button'); b.className = 'lp-localbutton'; b.textContent = '添加应用'; b.addEventListener('click', () => openModal('app', b)); empty.append(b); apps.append(empty); }
     $('.lp-direction').value = state.direction; $('.lp-idle').value = String(state.idle); $('.lp-awake').checked = state.awake; $('.lp-particlecheck').checked = state.particles; $('.lp-dim').value = state.dim;
     // The native Activity performs physical rotation; layout follows its new viewport.
     root.classList.toggle('lp-portrait', !native && ['portrait', 'reversePortrait'].includes(state.direction));
+    root.dataset.sorting=String(sorting);
+    features?.render();
     applyTheme(); appearance(); renderPreferences(); updateStatus();
   }
   async function checkDevice(d) {
@@ -186,11 +192,11 @@
     $('#lp-dialogtitle').textContent = { appearance: '外观', settings: '屏幕与显示', device: '配对电脑', app: '添加应用 · ' + device()?.name, manage: '管理 · ' + device()?.name }[mode];
     $$('.lp-error').forEach(e => e.textContent = '');
     if (mode === 'device') { selectedDiscoveryId = ''; $('.lp-code').value = ''; $('.lp-pairname').value = ''; $('.lp-address').value = location.protocol === 'http:' ? location.origin : ''; renderDiscovered(); if (state.autoDiscover) scanComputers(true); }
-    if (mode === 'app') { $('.lp-apppath').placeholder = device()?.os === 'windows' ? 'C:\\Program Files\\App\\App.exe' : '/Applications/Safari.app'; selectedApp = null; $('.lp-appname').value = ''; $('.lp-apppath').value = ''; $('.lp-appsearch').value = ''; setAppMode('catalog'); loadCatalog(); }
+    if (mode === 'app') { $('.lp-apppath').placeholder = device()?.os === 'windows' ? 'C:\\Program Files\\App\\App.exe' : '/Applications/Safari.app'; selectedApp = null; selectedApps.clear(); $('.lp-appname').value = ''; $('.lp-apppath').value = ''; $('.lp-appsearch').value = ''; setAppMode('catalog'); loadCatalog(); }
     if (mode === 'manage') renderManage();
     setTimeout(() => { (['device','app'].includes(mode) ? $('#lp-dialogtitle') : $('.lp-close')).focus({preventScroll:true}); }, 30);
   }
-  function setAppMode(mode) { appMode = mode; $('.lp-catalogview').hidden = mode !== 'catalog'; $('.lp-customview').hidden = mode !== 'custom'; $$('[data-appmode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.appmode === mode))); }
+  function setAppMode(mode) { appMode = mode; $('.lp-appname').required=mode==='custom'; $('.lp-catalogview').hidden = mode !== 'catalog'; $('.lp-customview').hidden = mode !== 'custom'; $$('[data-appmode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.appmode === mode))); selectionUI(); }
   async function loadCatalog() {
     $('.lp-catalogstatus').textContent = '正在读取电脑上的应用…'; catalog = []; renderCatalog();
     try { catalog = demo ? [{ id: 'demo-browser', name: 'Safari' }, { id: 'demo-code', name: 'Visual Studio Code' }, { id: 'demo-terminal', name: '终端' }] : (await api('apps')).apps; $('.lp-catalogstatus').textContent = catalog.length ? '找到 ' + catalog.length + ' 个应用' : '未找到应用，可手动填写路径'; renderCatalog(); }
@@ -198,13 +204,16 @@
   }
   function guessIcon(name) { if (/chrome|safari|edge|firefox|浏览/i.test(name)) return 'globe'; if (/code|studio|idea/i.test(name)) return 'code-xml'; if (/terminal|powershell|终端/i.test(name)) return 'terminal'; if (/music|音乐/i.test(name)) return 'music-2'; if (/chat|微信|qq/i.test(name)) return 'message-circle'; return 'app-window'; }
   function renderCatalog() {
+    selectionUI();
     const container = $('.lp-appcatalog'); container.replaceChildren();
     const query = $('.lp-appsearch').value.toLocaleLowerCase();
     for (const app of catalog.filter(a => a.name.toLocaleLowerCase().includes(query)).slice(0, 150)) {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'lp-appoption'; button.textContent = app.name; button.setAttribute('aria-pressed', String(selectedApp?.id === app.id));
-      button.addEventListener('click', () => { selectedApp = app; $('.lp-appname').value = app.name; $('.lp-appicon').value = guessIcon(app.name); renderCatalog(); }); container.append(button);
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'lp-appoption'; button.textContent = app.name; button.setAttribute('aria-pressed', String(selectedApps.has(app.id)));
+      const exists=device()?.apps.some(a=>a.id===app.id); button.disabled=exists; if(exists)button.textContent+=' · 已添加';
+      button.addEventListener('click', () => { if(selectedApps.has(app.id))selectedApps.delete(app.id);else selectedApps.set(app.id,app); selectedApp=selectedApps.size===1?[...selectedApps.values()][0]:null; $('.lp-appname').value=selectedApp?.name || ''; if(selectedApp)$('.lp-appicon').value=guessIcon(selectedApp.name); renderCatalog(); }); container.append(button);
     }
   }
+  function selectionUI(){ const many=appMode==='catalog'&&selectedApps.size!==1; $('.lp-appname').closest('label').hidden=many; $('.lp-appicon').closest('label').hidden=many; $('.lp-appname').required=appMode==='custom'; $('.lp-appsubmit').textContent=appMode==='catalog'?'添加已选 '+selectedApps.size+' 个':'添加到启动台'; }
   function renderManage() {
     $('#lp-dialogtitle').textContent = '管理 · ' + device().name;
     $('.lp-device-address').textContent = demo ? '演示设备' : device().address;
@@ -245,17 +254,14 @@
     finally { pairingBusy = false; $('.lp-pairsubmit').disabled = false; $('.lp-pairsubmit').setAttribute('aria-busy','false'); $('.lp-pairsubmit').textContent = '连接并配对'; }
   }
   async function addApp(event) {
-    event.preventDefault(); const name = $('.lp-appname').value.trim(); if (!name) { $('.lp-apperror').textContent = '请输入按钮名称'; return; }
+    event.preventDefault(); const name = $('.lp-appname').value.trim(), d=device(); if(!d)return;
     $('.lp-appsubmit').disabled = true; $('.lp-apperror').textContent = '';
     try {
-      let app = selectedApp;
-      if (appMode === 'custom') {
-        if (demo) app = { id: 'demo-' + Date.now(), name };
-        else app = await api('apps', 'POST', { name, path: $('.lp-apppath').value.trim() });
-      }
-      if (!app) throw new Error('请先从列表选择应用');
-      if (device().apps.some(a => a.id === app.id)) throw new Error('这个应用已经在启动台上');
-      device().apps.push({ id: app.id, name, icon: $('.lp-appicon').value }); save(); render(); if (appReturnToManage) openModal('manage'); else closeModal(); toast('已添加 ' + name);
+      let chosen=[...selectedApps.values()];
+      if(appMode==='custom'){if(!name)throw new Error('请输入按钮名称');chosen=[demo?{id:'demo-'+Date.now(),name}:await api('apps','POST',{name,path:$('.lp-apppath').value.trim()},d)];}
+      if(!chosen.length)throw new Error('请先选择一个或多个应用');
+      let added=0;for(const app of chosen){if(d.apps.some(a=>a.id===app.id))continue;d.apps.push({id:app.id,name:chosen.length===1?(name||app.name):app.name,icon:chosen.length===1?$('.lp-appicon').value:guessIcon(app.name),kind:app.kind});added++;}
+      save(); render(); if (appReturnToManage) openModal('manage'); else closeModal(); toast('已添加 '+added+' 个应用');
     } catch (error) { $('.lp-apperror').textContent = error.message; }
     finally { $('.lp-appsubmit').disabled = false; }
   }
@@ -303,8 +309,10 @@
     } catch (error) { toast(error.message, 'error'); }
     event.target.value = '';
   }
-  function appKind(app) { return ({ globe: '浏览器', 'code-xml': '开发工具', terminal: '命令行', folder: '文件管理', 'message-circle': '聊天', 'music-2': '音乐', video: '视频', image: '图像', 'gamepad-2': '游戏', 'notebook-pen': '笔记', palette: '设计' })[app.icon || guessIcon(app.name)] || '应用'; }
+  function appKind(app) { if(app.kind==='website')return '网站';if(app.kind==='folder')return '文件夹';return ({ globe: '浏览器', 'code-xml': '开发工具', terminal: '命令行', folder: '文件管理', 'message-circle': '聊天', 'music-2': '音乐', video: '视频', image: '图像', 'gamepad-2': '游戏', 'notebook-pen': '笔记', palette: '设计' })[app.icon || guessIcon(app.name)] || '应用'; }
   function showView(next) {
+    if(next==='scenes'){features?.openScenes();return;}
+    features?.hidePage();
     if (!['home','devices','history','detail','preferences'].includes(next)) return;
     if (!$('.lp-overlay').hidden) closeModal();
     view = next; root.dataset.view = next;
@@ -563,18 +571,30 @@
   root.addEventListener('pointerdown', () => lastTouch = Date.now());
   root.addEventListener('keydown', e => {
     lastTouch = Date.now();
-    if (e.key === 'Escape') { if (sleeping) wake(); else if (!$('.lp-overlay').hidden) closeModal(); }
+    if (e.key === 'Escape') { if(features?.back())return; if (sleeping) wake(); else if (!$('.lp-overlay').hidden) closeModal(); }
     if (e.key === 'Tab' && !$('.lp-overlay').hidden) { const nodes = [...$('.lp-dialog').querySelectorAll('button,input,select')].filter(n => !n.disabled && !n.closest('[hidden]')); const first = nodes[0], last = nodes[nodes.length - 1]; if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } }
   });
-  window.launchpadBack = () => { if (sleeping) wake(); else if (!$('.lp-overlay').hidden) closeModal(); else if (view !== 'home') showView('home'); else native?.backgroundApp(); };
+  window.launchpadSuspend = () => features?.suspend();
+  window.launchpadBack = () => { if(features?.back())return; if (sleeping) wake(); else if (!$('.lp-overlay').hidden) closeModal(); else if (view !== 'home') showView('home'); else native?.backgroundApp(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { screenPolicy(); poll(); } });
   function tick() {
     const now = new Date(); const time = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
     if (state.theme === 'auto' && LaunchpadPrefs.resolveTheme('auto', media.matches, now, state.lightStart, state.darkStart) !== root.dataset.theme) applyTheme();
     $('.lp-time').textContent = time; $('.lp-sleepclock').textContent = time;
     $('.lp-sleepdate').textContent = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(now);
-    if (state.idle > 0 && Date.now() - lastTouch > state.idle * 1000 && !sleeping && $('.lp-overlay').hidden && $('.lp-appearance').hidden) sleep();
+    if (!features?.busy && state.idle > 0 && Date.now() - lastTouch > state.idle * 1000 && !sleeping && $('.lp-overlay').hidden && $('.lp-appearance').hidden) sleep();
   }
+  function attachSort(shell,app){
+    const d=device();let start=null,moved=false;
+    shell.querySelector('.lp-pad').setAttribute('aria-label',app.name+'，排序模式，方向键调整位置');
+    shell.querySelector('.lp-pad').addEventListener('keydown',e=>{const delta=['ArrowLeft','ArrowUp'].includes(e.key)?-1:['ArrowRight','ArrowDown'].includes(e.key)?1:0;if(!delta)return;e.preventDefault();const from=d.apps.findIndex(a=>a.id===app.id),to=from+delta;if(to<0||to>=d.apps.length)return;d.apps.splice(to,0,d.apps.splice(from,1)[0]);save();render();root.querySelector('[data-app-id="'+CSS.escape(app.id)+'"] .lp-pad')?.focus();});
+    shell.addEventListener('pointerdown',e=>{if(e.target.closest('.lp-details-icon'))return;start={x:e.clientX,y:e.clientY,pointer:e.pointerId,target:null};moved=false;shell.setPointerCapture(e.pointerId);shell.classList.add('lp-dragging');});
+    shell.addEventListener('pointermove',e=>{if(!start)return;e.preventDefault();moved ||= Math.hypot(e.clientX-start.x,e.clientY-start.y)>6;const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('.lp-app-shell');$$('.lp-drop-target').forEach(n=>n.classList.remove('lp-drop-target'));start.target=hit&&hit!==shell?hit.dataset.appId:null;if(hit&&hit!==shell)hit.classList.add('lp-drop-target');});
+    function end(e){if(!start)return;const target=start.target;start=null;shell.classList.remove('lp-dragging');$$('.lp-drop-target').forEach(n=>n.classList.remove('lp-drop-target'));if(e.type==='pointercancel'||!moved||!target)return;const from=d.apps.findIndex(a=>a.id===app.id),to=d.apps.findIndex(a=>a.id===target);if(from<0||to<0)return;d.apps.splice(to,0,d.apps.splice(from,1)[0]);save();render();}
+    shell.addEventListener('pointerup',end);shell.addEventListener('pointercancel',end);
+  }
+  $('.lp-sort-apps').addEventListener('click',()=>{sorting=!sorting;$('.lp-sort-apps').textContent=sorting?'完成排序':'排序';render();save();});
+  features=window.createLaunchpadFeatures({root,api,device,devices:()=>state.devices,statusFor:id=>transient.get(id),current,save,render,toast,icons,icon,native,callbacks,nextId:()=>String(++sequence),state,showView,isDemo:()=>demo,touch:()=>lastTouch=Date.now()});
   render(); renderSaver(); restoreMedia(); atmosphere = window.createAtmosphere(root, () => state); screenPolicy(); tick(); poll(); setInterval(tick, 1000); setInterval(poll, 12000);
   if (state.autoDiscover && state.autoConnect && native) setTimeout(() => scanComputers(false), 1200);
 })();

@@ -2,7 +2,7 @@
 export function powershellArguments(script) {
   const prelude = "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " +
     "$OutputEncoding=[Console]::InputEncoding=[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false);\n";
-  return ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(prelude + script, 'utf16le').toString('base64')];
+  return ['-STA', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(prelude + script, 'utf16le').toString('base64')];
 }
 
 export function launchResult(result) {
