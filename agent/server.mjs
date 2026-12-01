@@ -11,6 +11,7 @@ import { operationError } from './errors.mjs';
 import { createCommands, validateScenes } from './commands.mjs';
 import { createTransfers } from './transfers.mjs';
 import { createSwitcher } from './switcher.mjs';
+import { createAVService } from './av-service.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const hash = token => createHash('sha256').update(token).digest('hex');
@@ -42,7 +43,8 @@ export async function createAgent(options = {}) {
   const switcher=createSwitcher(options.switcher);
   const commands = createCommands({platform,catalog,history});
   const transfers = await createTransfers(dataDir,options.receiveDir);
-  const info = () => ({ id: config.id, name: config.displayName || platform.system.name, os: platform.system.os, version: '0.4.3', capabilities: ['scenes','audioDevices','micMute','clipboard','transfers','wake','switcher'], actions: platform.actions, publicKey });
+  const av = createAVService({bridge:options.avBridge});
+  const info = () => ({ id: config.id, name: config.displayName || platform.system.name, os: platform.system.os, version: '0.4.3', capabilities: ['scenes','audioDevices','micMute','clipboard','transfers','wake','switcher',...(options.avBridge ? ['av'] : [])], actions: platform.actions, publicKey });
   let discovery, discoveryError = '';
   function refreshDiscovery() {
     discovery?.close(); discovery=undefined;
@@ -101,6 +103,16 @@ export async function createAgent(options = {}) {
           const metrics = platform.getMetrics ? await platform.getMetrics().catch(() => null) : null;
           return json(res, 200, { ...info(), audio, metrics });
         }
+        if (url.pathname === '/api/av' && req.method === 'GET') return json(res,200,await av.status(paired.id));
+        if (url.pathname === '/api/av' && req.method === 'POST') return json(res,200,await av.start(paired.id,await body(req,140000),paired.name));
+        if (url.pathname === '/api/av/install' && req.method === 'POST') return json(res,200,await av.install(paired.id,await body(req)));
+        const avRoute = /^\/api\/av\/([a-f0-9]{24})(?:\/(heartbeat|mute))?$/.exec(url.pathname);
+        if (avRoute) {
+          const [,id,operation] = avRoute;
+          if (req.method === 'DELETE' && !operation) return json(res,200,await av.stop(paired.id,id));
+          if (req.method === 'POST' && operation === 'heartbeat') return json(res,200,await av.heartbeat(paired.id,id));
+          if (req.method === 'POST' && operation === 'mute') return json(res,200,await av.mute(paired.id,id,(await body(req)).muted));
+        }
         if (url.pathname === '/api/switcher' && req.method === 'POST') {const input=await body(req);return json(res,200,input.command==='begin'?await switcher.begin(paired.id):await switcher.command(paired.id,input));}
         if (url.pathname === '/api/audio-devices' && req.method === 'GET') return json(res,200,await platform.getAudioDevices());
         if (url.pathname === '/api/audio-devices' && req.method === 'POST') { const input=await body(req); return json(res,200,await platform.setAudioDevice(input.direction,input.id)); }
@@ -156,7 +168,7 @@ export async function createAgent(options = {}) {
         }
         if (url.pathname === '/api/devices' && req.method === 'GET') return json(res, 200, { devices: config.devices.map(({ tokenHash, ...d }) => d) });
         if (url.pathname.startsWith('/api/devices/') && req.method === 'DELETE') {
-          config.devices = config.devices.filter(d => d.id !== decodeURIComponent(url.pathname.slice('/api/devices/'.length))); await save();
+          const revoked = decodeURIComponent(url.pathname.slice('/api/devices/'.length)); await av.revoke(revoked); config.devices = config.devices.filter(d => d.id !== revoked); await save();
           return json(res, 200, { ok: true });
         }
         return json(res, 404, { error: '接口不存在' });
@@ -173,7 +185,8 @@ export async function createAgent(options = {}) {
   });
   server.on('listening', refreshDiscovery);
   server.on('close', () => {discovery?.close();transfers.close();switcher.close();});
-  return { server, info, rename, transfers, refreshDiscovery, get discoveryError() { return discoveryError; }, get pairCode() { return pairCode; }, get pairExpiry() { return pairExpiry; }, listDevices() { return config.devices.map(({ tokenHash, ...device }) => device); }, async revokeDevice(id) { config.devices = config.devices.filter(d => d.id !== id); await save(); }, renewPairing() { const previous = pairCode; do { pairCode = String(randomInt(100000, 1000000)); } while (pairCode === previous); pairExpiry = Date.now() + 10 * 60 * 1000; attempts.clear(); }, async revokeAll() { config.devices = []; await save(); }, dataDir };
+  server.on('close', () => { void av.close(); });
+  return { server, info, rename, transfers, av, refreshDiscovery, get discoveryError() { return discoveryError; }, get pairCode() { return pairCode; }, get pairExpiry() { return pairExpiry; }, listDevices() { return config.devices.map(({ tokenHash, ...device }) => device); }, async revokeDevice(id) { await av.revoke(id); config.devices = config.devices.filter(d => d.id !== id); await save(); }, renewPairing() { const previous = pairCode; do { pairCode = String(randomInt(100000, 1000000)); } while (pairCode === previous); pairExpiry = Date.now() + 10 * 60 * 1000; attempts.clear(); }, async revokeAll() { await Promise.all(config.devices.map(d=>av.revoke(d.id))); config.devices = []; await save(); }, dataDir };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

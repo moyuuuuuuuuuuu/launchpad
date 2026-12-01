@@ -7,9 +7,23 @@ node_modules/
 *.jks
 android/build/
 desktop/dist/
+desktop/dist-av-backend/
 
 # Generated native binary and local Apple build state
 agent/native/mac-control
+agent/native/av/av-audio-helper
+agent/native/av/camera-activation.node
+agent/native/av/LaunchpadAudio.driver/
+agent/native/av/LaunchpadCamera.systemextension/
+agent/native/av/build/
+work/av-toolchain/
+work/libaspl-source/
+work/windows-driver-samples/
+work/windows-camera/
+agent/native/av/windows/build/
+agent/native/av/windows/bin/
+agent/native/av/free/build/
+work/av-reuse/
 ios/build/
 DerivedData/
 xcuserdata/

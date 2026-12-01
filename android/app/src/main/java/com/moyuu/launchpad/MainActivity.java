@@ -21,6 +21,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
+import android.webkit.PermissionRequest;
 import android.webkit.JsPromptResult;
 import android.webkit.ValueCallback;
 import android.app.AlertDialog;
@@ -58,10 +59,12 @@ public class MainActivity extends Activity {
     private String pendingSaveId, pendingSaveData;
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private ComputerDiscovery discovery;
+    private MediaPermissions mediaPermissions;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
+        mediaPermissions = new MediaPermissions(this, () -> foreground);
         discovery = new ComputerDiscovery(this, this::callback);
         web.setBackgroundColor(Color.rgb(12, 12, 14));
         WebSettings settings = web.getSettings();
@@ -93,6 +96,8 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) { mediaPermissions.request(request); }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) { mediaPermissions.cancel(request); }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
@@ -142,6 +147,10 @@ public class MainActivity extends Activity {
         fileCallback.onReceiveValue(uri == null ? null : new Uri[]{uri}); fileCallback = null; pickingTransfer = false;
     }
 
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == MediaPermissions.REQUEST) mediaPermissions.resolve();
+    }
     private WebResourceResponse response(int code, String mime, String value) {
         return new WebResourceResponse(mime, "UTF-8", code, code == 403 ? "Forbidden" : "Not found", new HashMap<>(), new ByteArrayInputStream(value.getBytes(StandardCharsets.UTF_8)));
     }
@@ -154,11 +163,12 @@ public class MainActivity extends Activity {
         WindowManager.LayoutParams params = getWindow().getAttributes(); params.screenBrightness = brightness; getWindow().setAttributes(params);
     }
     @Override protected void onResume() { super.onResume(); foreground=true; if (web != null) { web.onResume(); fullscreen(); applyScreen(); } }
-    @Override protected void onPause() { foreground=false; if(web!=null)web.evaluateJavascript("window.launchpadSuspend && window.launchpadSuspend()",null); super.onPause(); if (discovery != null) discovery.stop(); if (web != null) web.onPause(); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
+    @Override protected void onPause() { if (mediaPermissions != null && mediaPermissions.waitingForRuntimePermission()) { super.onPause(); return; } foreground=false; if(web!=null)web.evaluateJavascript("window.launchpadSuspend && window.launchpadSuspend()",null); super.onPause(); if (discovery != null) discovery.stop(); if (mediaPermissions != null) mediaPermissions.close(); if (web != null) web.onPause(); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
+    @Override protected void onStop() { foreground=false; if (mediaPermissions != null) mediaPermissions.close(); if (web != null) { web.evaluateJavascript("window.launchpadSuspend && window.launchpadSuspend()",null); web.onPause(); } super.onStop(); }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused) fullscreen(); }
     @Override public void onConfigurationChanged(Configuration configuration) { super.onConfigurationChanged(configuration); }
     @Override public void onBackPressed() { web.evaluateJavascript("window.launchpadBack && window.launchpadBack()", null); }
-    @Override protected void onDestroy() { if (discovery != null) discovery.stop(); if (fileCallback != null) fileCallback.onReceiveValue(null); fileCallback = null; pendingSaveId=null; pendingSaveData=null; io.shutdownNow(); if (web != null) { web.removeJavascriptInterface("LaunchpadNative"); web.destroy(); } super.onDestroy(); }
+    @Override protected void onDestroy() { if (mediaPermissions != null) mediaPermissions.close(); if (discovery != null) discovery.stop(); if (fileCallback != null) fileCallback.onReceiveValue(null); fileCallback = null; pendingSaveId=null; pendingSaveData=null; io.shutdownNow(); if (web != null) { web.removeJavascriptInterface("LaunchpadNative"); web.destroy(); } super.onDestroy(); }
 
     private synchronized SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore"); store.load(null);

@@ -1,5 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desktop', {
+  avState: () => ipcRenderer.invoke('desktop:avState'),
+  disconnectAV: id => ipcRenderer.invoke('desktop:disconnectAV', id),
+  installAudioDriver: () => ipcRenderer.invoke('desktop:installAudioDriver'),
+  activateCamera: () => ipcRenderer.invoke('desktop:activateCamera'),
   shareFiles: () => ipcRenderer.invoke('desktop:shareFiles'),
   openReceived: () => ipcRenderer.invoke('desktop:openReceived'),
   rename: name => ipcRenderer.invoke('desktop:rename',name),

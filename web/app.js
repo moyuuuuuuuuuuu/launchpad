@@ -13,7 +13,7 @@
   let view = 'home', detailApp = null, historyEntries = [], historyRequest = 0, discoveryPromise = null, discovered = [], lastScan = 0, audioContext;
   root.dataset.view = view;
   let discoveryPhase = 'idle', discoveryError = '', selectedDiscoveryId = '';
-  let features, selectedApps = new Map(), cancelAppDrag = null, appClickBlockedUntil = 0;
+  let features, avSharing, selectedApps = new Map(), cancelAppDrag = null, appClickBlockedUntil = 0;
   let saverScroll = {x:0,y:0}, appReturnToManage = false;
   try {
     const stored = JSON.parse(native ? native.loadState() : localStorage.getItem('launchpad-state') || '{}');
@@ -119,6 +119,7 @@
     updateRanges(); atmosphere?.invalidate();
   }
   function updateStatus() {
+    avSharing?.update();
     const d = device(), status = current(), ready = !!d && (demo || status.online);
     $('.lp-statusline').textContent = demo ? '演示模式 · 不控制真实设备' : d ? (status.online ? '已连接 · ' + d.name : '离线 · ' + d.name) : '尚未配对电脑';
     $('.lp-output-name').textContent = d?.name || '当前电脑';
@@ -158,6 +159,7 @@
       b.title = d.name;
       const text = document.createElement('span'); text.textContent = d.name; b.append(text, document.createElement('small'));
       b.addEventListener('click', () => { state.selected = index; if (view === 'detail') showView('home'); render(); save(); poll(true); if (view === 'history') loadHistory(); }); nav.append(b);
+      avSharing?.attachDevice(d, b);
     });
     const add = document.createElement('button'); add.className = 'lp-iconbtn'; add.setAttribute('aria-label', '新增设备'); add.append(icon('plus')); add.addEventListener('click', () => openModal('device', add)); nav.append(add);
     root.classList.toggle('lp-nodevices', !device()); $('.lp-empty').hidden = !!device();
@@ -357,6 +359,7 @@
   }
   function appKind(app) { if(app.kind==='website')return '网站';if(app.kind==='folder')return '文件夹';return ({ globe: '浏览器', 'code-xml': '开发工具', terminal: '命令行', folder: '文件管理', 'message-circle': '聊天', 'music-2': '音乐', video: '视频', image: '图像', 'gamepad-2': '游戏', 'notebook-pen': '笔记', palette: '设计' })[app.icon || guessIcon(app.name)] || '应用'; }
   function showView(next) {
+    avSharing?.close();
     cancelAppDrag?.();
     if(next==='scenes'){features?.openScenes();return;}
     features?.hidePage();
@@ -794,6 +797,7 @@
   window.addEventListener('blur', () => cancelAppDrag?.());
   window.addEventListener('pagehide', () => cancelAppDrag?.());
   features=window.createLaunchpadFeatures({root,api,device,devices:()=>state.devices,statusFor:id=>transient.get(id),current,save,render,toast,icons,icon,guardScrollClicks,native,callbacks,nextId:()=>String(++sequence),state,showView,isDemo:()=>demo,touch:()=>lastTouch=Date.now()});
+  avSharing=window.createLaunchpadAVSharing?.({root,state,api,isDemo:()=>demo,device,devices:()=>state.devices,online:id=>demo||!!transient.get(id)?.online,save,icon,icons,touch:()=>lastTouch=Date.now(),openGeneral:()=>{showView('preferences');$('[data-pref="general"]').click();$('.lp-av-preferences').scrollIntoView?.({block:'center'});$('.lp-av-preferences input').focus({preventScroll:true});}});
   render(); renderSaver(); restoreMedia(); atmosphere = window.createAtmosphere(root, () => state); screenPolicy(); tick(); poll(); setInterval(tick, 1000); setInterval(poll, 12000);
   if (state.autoDiscover && state.autoConnect && native) setTimeout(() => scanComputers(false), 1200);
 })();

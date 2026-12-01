@@ -1,0 +1,193 @@
+[Version]
+Signature   = "$Windows NT$"
+Class       = MEDIA
+Provider    = %ProviderName%
+ClassGUID   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+DriverVer   = 12/02/2026, 1.0.0.1
+CatalogFile = LaunchpadAudio.cat
+PnpLockDown = 1
+
+[SourceDisksNames]
+222="LAUNCHPADAUDIO Driver Disk","",222
+
+[SourceDisksFiles]
+launchpadaudio.sys=222
+
+[Manufacturer]
+%MfgName%=LAUNCHPADAUDIO,NTamd64.10.0...19041
+
+[LAUNCHPADAUDIO.NTamd64.10.0...19041]
+%LAUNCHPADAUDIO_SA.DeviceDesc%=LAUNCHPADAUDIO_SA, ROOT\LaunchpadAudio
+
+[DestinationDirs]
+LAUNCHPADAUDIO_SA.CopyList=13 ; 13=Package's DriverStore directory
+
+;======================================================
+; LAUNCHPADAUDIO_SA
+;======================================================
+[LAUNCHPADAUDIO_SA.CopyList]
+launchpadaudio.sys
+
+[LAUNCHPADAUDIO_SA.AddReg]
+HKR,,AssociatedFilters,,"wdmaud,swmidi,redbook"
+HKR,,Driver,,launchpadaudio.sys
+
+;
+; For demo only, please review these power management settings for your architecture. 
+;
+HKR,PowerSettings,SingleComponentMultiFxStates,3,1,0,0,0  ; Turn on multi Fx support.
+HKR,PowerSettings,ConservationIdleTime,3,3,0,0,0          ; 3 seconds for idle power management when on battery
+HKR,PowerSettings,PerformanceIdleTime,3,3,0,0,0           ; 3 seconds for idle power management when on AC power
+HKR,PowerSettings,IdlePowerState,3,3,0,0,0                ; go to D3 for idle power management
+
+HKR,Drivers,SubClasses,,"wave,midi,mixer"
+
+HKR,Drivers\wave\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\midi\wdmaud.drv,Driver,,wdmaud.drv
+HKR,Drivers\mixer\wdmaud.drv,Driver,,wdmaud.drv
+
+HKR,Drivers\wave\wdmaud.drv,Description,,%LAUNCHPADAUDIO_SA.DeviceDesc%
+HKR,Drivers\mixer\wdmaud.drv,Description,,%LAUNCHPADAUDIO_SA.DeviceDesc%
+
+;======================================================
+; capture interfaces: mic array (internal: front)
+;======================================================
+[LAUNCHPADAUDIO.I.WaveMicArray1]
+AddReg=LAUNCHPADAUDIO.I.WaveMicArray1.AddReg
+[LAUNCHPADAUDIO.I.WaveMicArray1.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%LAUNCHPADAUDIO.WaveMicArray1.szPname%
+
+[LAUNCHPADAUDIO.I.TopologyMicArray1]
+AddReg=LAUNCHPADAUDIO.I.TopologyMicArray1.AddReg
+
+[LAUNCHPADAUDIO.I.TopologyMicArray1.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%LAUNCHPADAUDIO.TopologyMicArray1.szPname%
+
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+
+; The following lines opt-in to pull mode.
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+;======================================================
+; render interfaces: speaker (internal)
+;======================================================
+[LAUNCHPADAUDIO.I.WaveSpeaker]
+AddReg=LAUNCHPADAUDIO.I.WaveSpeaker.AddReg
+
+[LAUNCHPADAUDIO.I.WaveSpeaker.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%LAUNCHPADAUDIO.WaveSpeaker.szPname%
+
+[LAUNCHPADAUDIO.I.TopologySpeaker]
+AddReg=LAUNCHPADAUDIO.I.TopologySpeaker.AddReg
+
+[LAUNCHPADAUDIO.I.TopologySpeaker.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%LAUNCHPADAUDIO.TopologySpeaker.szPname%
+
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+
+; The following lines opt-in to pull mode.
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+;======================================================
+; LAUNCHPADAUDIO_SA
+;======================================================
+[LAUNCHPADAUDIO_SA.NT]
+Include=ks.inf,wdmaudio.inf
+Needs=KS.Registration, WDMAUDIO.Registration
+CopyFiles=LAUNCHPADAUDIO_SA.CopyList
+AddReg=LAUNCHPADAUDIO_SA.AddReg
+
+[LAUNCHPADAUDIO_SA.NT.Interfaces]
+;
+; Interfaces for speaker (internal) render endpoint.
+;
+AddInterface=%KSCATEGORY_AUDIO%, %KSNAME_WaveSpeaker%, LAUNCHPADAUDIO.I.WaveSpeaker
+AddInterface=%KSCATEGORY_RENDER%, %KSNAME_WaveSpeaker%, LAUNCHPADAUDIO.I.WaveSpeaker
+AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_WaveSpeaker%, LAUNCHPADAUDIO.I.WaveSpeaker
+AddInterface=%KSCATEGORY_AUDIO%, %KSNAME_TopologySpeaker%, LAUNCHPADAUDIO.I.TopologySpeaker
+AddInterface=%KSCATEGORY_TOPOLOGY%, %KSNAME_TopologySpeaker%, LAUNCHPADAUDIO.I.TopologySpeaker
+
+;
+; Interfaces for microphone array 1 (internal: front) capture endpoint.
+;
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_WaveMicArray1%, LAUNCHPADAUDIO.I.WaveMicArray1
+AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_WaveMicArray1%, LAUNCHPADAUDIO.I.WaveMicArray1
+AddInterface=%KSCATEGORY_CAPTURE%,  %KSNAME_WaveMicArray1%, LAUNCHPADAUDIO.I.WaveMicArray1
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_TopologyMicArray1%, LAUNCHPADAUDIO.I.TopologyMicArray1
+AddInterface=%KSCATEGORY_TOPOLOGY%, %KSNAME_TopologyMicArray1%, LAUNCHPADAUDIO.I.TopologyMicArray1
+
+[LAUNCHPADAUDIO_SA.NT.Services]
+AddService=LaunchpadAudio,0x00000002,LaunchpadAudio_Service_Inst
+
+[LaunchpadAudio_Service_Inst]
+DisplayName=%LaunchpadAudio.SvcDesc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\launchpadaudio.sys
+
+[LAUNCHPADAUDIO_SA.NT.HW]
+AddReg = AUDIOHW.AddReg
+
+[AUDIOHW.AddReg]
+; FILE_DEVICE_SOUND
+HKR,,DeviceType,0x10001,0x0000001D
+; SDDL_DEVOBJ_SYS_ALL_ADM_RWX_WORLD_RWX_RES_RWX
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GRGWGX;;;BA)(A;;GRGWGX;;;WD)(A;;GRGWGX;;;RC)"
+
+
+;======================================================
+; WDF
+;======================================================
+[LAUNCHPADAUDIO_SA.NT.Wdf]
+KmdfService = LaunchpadAudio, LAUNCHPADAUDIO_SA_WdfSect
+[LAUNCHPADAUDIO_SA_WdfSect]
+KmdfLibraryVersion = 1.15
+
+;======================================================
+; COMMON
+;======================================================
+[Strings]
+
+;Non-localizable
+
+KSNAME_WaveSpeaker="WaveSpeaker"
+KSNAME_TopologySpeaker="TopologySpeaker"
+
+KSNAME_WaveMicArray1="WaveMicArray1"
+KSNAME_TopologyMicArray1="TopologyMicArray1"
+
+Proxy.CLSID="{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSCATEGORY_AUDIO="{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_RENDER="{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_CAPTURE="{65E8773D-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_REALTIME ="{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
+KSCATEGORY_TOPOLOGY = "{DDA54A40-1E4C-11D1-A050-405705C10000}"
+
+KSNODETYPE_ANY   = "{00000000-0000-0000-0000-000000000000}"
+
+PKEY_AudioEndpoint_Association               = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},2"
+PKEY_AudioEndpoint_Supports_EventDriven_Mode = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},7"
+
+;Localizable
+
+ProviderName = "Launchpad"
+MfgName      = "Launchpad"
+MsCopyRight  = "Copyright (c) Microsoft Corporation. Launchpad modifications."
+
+LAUNCHPADAUDIO_SA.DeviceDesc="Launchpad Tablet Audio"
+LaunchpadAudio.SvcDesc="Launchpad Tablet Audio Driver"
+
+;; friendly names
+LAUNCHPADAUDIO.WaveSpeaker.szPname="Launchpad Tablet Speaker"
+LAUNCHPADAUDIO.TopologySpeaker.szPname="Launchpad Tablet Speaker"
+
+LAUNCHPADAUDIO.WaveMicArray1.szPname="Launchpad Tablet Microphone"
+LAUNCHPADAUDIO.TopologyMicArray1.szPname="Launchpad Tablet Microphone"
+
+MicArray1CustomName= "Launchpad Tablet Microphone"
+

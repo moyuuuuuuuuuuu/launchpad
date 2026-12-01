@@ -1,0 +1,38 @@
+#lp-dark .lp-device-with-av { display:flex; align-items:center; flex:0 0 auto; border-radius:8px; }
+#lp-dark .lp-device-with-av[data-selected="true"] { background:rgba(var(--accent-rgb),.09); }
+#lp-dark .lp-device-with-av > .lp-device { padding-right:6px; background:transparent; box-shadow:none; }
+#lp-dark .lp-device-with-av .lp-device > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#lp-dark .lp-av-badges { display:flex; align-items:center; gap:6px; flex-shrink:0; min-width:48px; min-height:36px; padding:6px 8px; border:0; border-radius:8px; background:transparent; color:var(--lp-sub); }
+#lp-dark .lp-av-badges:hover,#lp-dark .lp-av-badges[aria-expanded="true"] { background:rgba(var(--accent-rgb),.08); }
+#lp-dark .lp-av-badge-icon { display:inline-flex; color:var(--lp-sub); }
+#lp-dark .lp-av-badge-icon[data-enabled="true"] { color:#67bba7; }
+#lp-dark[data-theme="light"] .lp-av-badge-icon[data-enabled="true"] { color:#237967; }
+#lp-dark .lp-av-badge-icon svg { width:14px; height:14px; }
+#lp-dark .lp-av-popover { position:fixed; z-index:55; box-sizing:border-box; width:min(350px,calc(100vw - 24px)); padding:16px; overflow:auto; background:var(--panel); color:var(--lp-text); border:1px solid var(--card-border); border-radius:14px; box-shadow:0 14px 50px #0003; }
+#lp-dark .lp-av-popover[hidden] { display:none; }
+#lp-dark .lp-av-popup-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+#lp-dark .lp-av-popup-head h2 { margin:0; font-size:var(--lp-font-section); font-weight:500; }
+#lp-dark .lp-av-popup-head .lp-iconbtn { width:30px; height:30px; }
+#lp-dark .lp-av-mode { margin:7px 0 5px; font-size:var(--lp-font-caption); color:var(--accent); }
+#lp-dark .lp-av-channel { padding:4px 0 12px; border-bottom:1px solid var(--card-border); }
+#lp-dark .lp-av-popover .lp-setting-row { min-height:64px; padding:10px 0; border:0; gap:14px; }
+#lp-dark .lp-av-route { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:var(--lp-font-caption); color:var(--lp-sub); }
+#lp-dark .lp-av-target { color:var(--lp-text); text-align:right; overflow-wrap:anywhere; }
+#lp-dark .lp-av-route select { max-width:65%; min-height:34px; padding:5px 8px; font:inherit; color:var(--lp-text); background:var(--switch-bg); border:1px solid var(--card-border); border-radius:7px; }
+#lp-dark .lp-av-settings-link { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:40px; padding:9px 0 0; color:var(--lp-sub); background:transparent; border:0; font:inherit; font-size:var(--lp-font-caption); }
+#lp-dark .lp-av-settings-link svg { width:14px; height:14px; }
+#lp-dark .lp-av-settings-title { margin:0; padding:18px 18px 0; font-size:var(--lp-font-body); font-weight:500; color:var(--lp-text); }
+#lp-dark .lp-av-note { margin:0; padding:12px 0 0; color:var(--lp-sub); font-size:var(--lp-font-caption); line-height:1.6; }
+#lp-dark .lp-av-preferences > .lp-av-note { padding:12px 18px 18px; border-bottom:1px solid var(--card-border); }
+@media(pointer:coarse) {
+  #lp-dark .lp-av-badges,#lp-dark .lp-av-popup-head .lp-iconbtn,#lp-dark .lp-av-settings-link { min-height:44px; }
+  #lp-dark .lp-av-popup-head .lp-iconbtn { width:44px; }
+  #lp-dark .lp-av-route select { min-height:44px; font-size:16px; }
+}
+#lp-dark .lp-av-install { width: min(400px, calc(100vw - 48px)); border: 1px solid var(--card-border); border-radius: 16px; padding: 24px; box-sizing: border-box; color: var(--lp-text); background: var(--panel); }
+#lp-dark .lp-av-install::backdrop { background: #100f0f66; }
+#lp-dark .lp-av-install h2 { margin: 0 0 12px; font-size: 18px; }
+#lp-dark .lp-av-install p { margin: 0; line-height: 1.65; font-size: 14px; }
+#lp-dark .lp-av-install-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+#lp-dark .lp-av-install-actions button { border: 1px solid var(--card-border); border-radius: 8px; padding: 9px 12px; color: inherit; background: transparent; cursor: pointer; }
+#lp-dark .lp-av-install-actions button:last-child { background: rgba(var(--accent-rgb), .18); color: var(--lp-text); }

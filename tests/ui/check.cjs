@@ -107,6 +107,8 @@ for (const file of [
   "volume-sync.js",
   "scene-runner.js",
   "features.js",
+  "av-transport.js",
+  "av-sharing.js",
   "app.js",
 ])
   w.eval(fs.readFileSync(base + file, "utf8"));
@@ -124,6 +126,70 @@ const wait = () => new Promise((r) => setImmediate(r));
   assert.ok($(".sf-home"));
   assert.equal($('#lp-dark').dataset.background, 'meteor', 'legacy backgrounds migrate to the Figma presets');
   assert.equal($('#lp-dark').dataset.surface, 'frosted', 'legacy materials migrate without dropping other preferences');
+  // Audio/video controls save routing preferences without pretending to capture media.
+  let captures = 0;
+  Object.defineProperty(w.navigator, 'mediaDevices', {configurable:true, value:{getUserMedia:()=>{captures++; throw new Error('unexpected capture');}}});
+  const savedAV = () => JSON.parse(w.localStorage.getItem('launchpad-state')).avSharing;
+  const macBadges = () => $('.lp-device-with-av[data-av-host="host-mac"] .lp-av-badges');
+  const setAV = (scope, field, checked) => {
+    const input = $(scope + ' [data-av-field="' + field + '"]');
+    input.checked = checked; input.dispatchEvent(new w.Event('change', {bubbles:true}));
+  };
+  assert.equal(all('.lp-av-badges').length, 2);
+  assert.equal(all('.lp-av-badge-icon').length, 6, 'microphone, speaker and camera remain visible for every computer');
+  assert.equal(all('.lp-av-badge-icon[data-requested="true"]').length, 0, 'capture is disabled by default');
+  assert.equal($('.lp-av-preferences [data-av-field="autoFollow"]').checked, true);
+  assert.equal($('.lp-devices .lp-share-entry'), null, 'no additional audio/video entry on the right');
+  macBadges().click();
+  assert.equal($('.lp-av-popover').hidden, false);
+  assert.equal($('.lp-device[data-device="host-mac"]').getAttribute('aria-pressed'), 'true', 'opening the icon menu does not switch computers');
+  setAV('.lp-av-popover', 'microphoneEnabled', true);
+  assert.equal(savedAV().microphoneEnabled, true);
+  assert.equal(savedAV().cameraEnabled, false, 'microphone and camera are independent');
+  assert.equal(savedAV().speakerEnabled, false, 'speaker sharing is off independently');
+  assert.equal(all('.lp-av-badge-icon[data-requested="true"]').length, 1);
+  setAV('.lp-av-popover', 'speakerEnabled', true);
+  assert.equal(savedAV().speakerEnabled, true);
+  assert.equal(savedAV().cameraEnabled, false);
+  assert.equal(all('.lp-av-badge-icon[data-requested="true"]').length, 2);
+  assert.match($('.lp-av-popover').textContent, /等待音视频连接/);
+  $('.lp-device[data-device="host-win"]').click();
+  assert.equal($('.lp-av-popover').hidden, true, 'switching the selected host closes its old menu');
+  assert.equal(savedAV().microphoneHostId, 'host-win', 'automatic following updates the selected target');
+  assert.equal(savedAV().speakerHostId, 'host-win', 'speaker target follows the selected computer');
+  $('.lp-device[data-device="host-mac"]').click();
+  macBadges().click();
+  $('[data-pref="display"]').click();
+  $('.lp-av-settings-link').click();
+  assert.equal($('#lp-dark').dataset.view, 'preferences');
+  assert.equal($('[data-pref="general"]').getAttribute('aria-pressed'), 'true', 'shared settings always opens the existing General tab');
+  assert.equal($('.lp-av-popover').hidden, true);
+  setAV('.lp-av-preferences', 'autoFollow', false);
+  $('[data-view="home"]').click();
+  macBadges().click();
+  const micTarget = $('.lp-av-popover select[data-av-field="microphoneHostId"]');
+  micTarget.value = 'host-win'; micTarget.dispatchEvent(new w.Event('change', {bubbles:true}));
+  assert.equal(savedAV().microphoneHostId, 'host-win');
+  const speakerTarget = $('.lp-av-popover select[data-av-field="speakerHostId"]');
+  speakerTarget.value = 'host-mac'; speakerTarget.dispatchEvent(new w.Event('change', {bubbles:true}));
+  assert.equal(savedAV().speakerHostId, 'host-mac', 'speaker target can differ from the microphone');
+  $('.lp-device[data-device="host-win"]').click();
+  $('.lp-device[data-device="host-mac"]').click();
+  assert.equal(savedAV().microphoneHostId, 'host-win', 'manual routing survives device selection');
+  assert.equal(savedAV().speakerHostId, 'host-mac', 'manual speaker routing survives device selection');
+  macBadges().click();
+  w.document.dispatchEvent(new w.KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  assert.equal($('.lp-av-popover').hidden, true);
+  assert.equal(w.document.activeElement, macBadges(), 'Escape restores focus to the icon button');
+  macBadges().click(); $('.lp-av-settings-link').click();
+  setAV('.lp-av-preferences', 'autoFollow', true);
+  assert.equal(savedAV().microphoneHostId, 'host-mac');
+  setAV('.lp-av-preferences', 'microphoneEnabled', false);
+  setAV('.lp-av-preferences', 'speakerEnabled', false);
+  assert.equal(all('.lp-av-badge-icon').length, 6);
+  assert.equal(all('.lp-av-badge-icon[data-requested="true"]').length, 0);
+  assert.equal(captures, 0, 'UI settings never request camera or microphone access');
+  $('[data-view="home"]').click();
   assert.equal(all(".lp-app-shell").length, 2);
   $('[data-open="app"]').click();
   await wait();

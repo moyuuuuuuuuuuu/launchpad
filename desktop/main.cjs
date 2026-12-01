@@ -3,11 +3,23 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const { pathToFileURL } = require('node:url');
+let avBridge;
 let window, tray, agent, quitting = false, serverError = '', launchError = '', lockAvailable = null;
 const { createServicePower } = require('./service-power.cjs');
 const servicePower = createServicePower(powerSaveBlocker);
 const port = Number(process.env.LAUNCHPAD_PORT || 43120);
 const resources = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '..');
+async function macCameraReady() {
+  if (process.platform !== 'darwin' || !app.isPackaged) return false;
+  const { execFile } = require('node:child_process'); const { promisify } = require('node:util');
+  const result = await promisify(execFile)('/usr/bin/codesign', ['-d', '--entitlements', ':-', path.resolve(process.resourcesPath, '../..')]);
+  return /<key>com\.apple\.developer\.system-extension\.install<\/key>\s*<true\s*\/>/.test(result.stdout);
+}
+async function activateMacCamera() {
+  if (!await macCameraReady()) throw new Error('当前构建不具备 Apple 系统扩展授权，需要 Developer ID 与相机扩展配置');
+  return require(path.join(resources, 'agent/native/av/camera-activation.node')).activate();
+}
+const avInstaller = require('./av-install.cjs').createAVInstaller({ resources, openPath: filename => shell.openPath(filename), activateMacCamera, macCameraReady });
 if (process.env.LAUNCHPAD_DESKTOP_DATA) app.setPath('userData', process.env.LAUNCHPAD_DESKTOP_DATA);
 const settingsPath = () => path.join(app.getPath('userData'), 'desktop-settings.json');
 let desktopSettings = { autoStart: false, keepAvailable: true };
@@ -27,7 +39,8 @@ async function startServer() {
   if (agent?.server.listening) return;
   try {
     const { createAgent } = await import(pathToFileURL(path.join(resources, 'agent/server.mjs')).href);
-    agent = await createAgent();
+    avBridge ||= require('./av-host.cjs').createDesktopAVBridge({BrowserWindow,ipcMain,resources,installer:avInstaller});
+    agent = await createAgent({avBridge});
     await new Promise((resolve, reject) => { agent.server.once('error', reject); agent.server.listen(port, process.env.LAUNCHPAD_HOST || '0.0.0.0', resolve); });
     serverError = '';
     servicePower.update(process.platform === 'darwin' && desktopSettings.keepAvailable !== false);
@@ -72,9 +85,17 @@ else {
     tray = new Tray(image); tray.setToolTip('启动台控制端'); tray.on('click', show); updateTray();
   });
   app.on('window-all-closed', () => {});
-  app.on('before-quit', () => { quitting = true; servicePower.update(false); agent?.server.close(); });
+  app.on('before-quit', () => { void agent?.av.close(); void avBridge?.closeAll(); quitting = true; servicePower.update(false); agent?.server.close(); });
 }
 ipcMain.handle('desktop:state', event => { trusted(event); return snapshot(); });
+ipcMain.handle('desktop:avState', async event => { trusted(event); return {capabilities:await agent?.av.capabilities(),sessions:agent?.av.list()||[]}; });
+ipcMain.handle('desktop:disconnectAV', async(event,id)=>{trusted(event);if(typeof id!=='string'||!/^\w{24}$/.test(id))throw new Error('无效音视频会话');await agent?.av.disconnect(id);return {ok:true};});
+ipcMain.handle('desktop:installAudioDriver', async event => {
+  trusted(event); return avInstaller.install('microphone');
+});
+ipcMain.handle('desktop:activateCamera', async event => {
+  trusted(event); return avInstaller.install('camera');
+});
 ipcMain.handle('desktop:renew', event => { trusted(event); agent?.renewPairing(); return snapshot(); });
 ipcMain.handle('desktop:retry', async event => { trusted(event); await startServer(); updateTray(); return snapshot(); });
 ipcMain.handle('desktop:revoke', async (event, id) => { trusted(event); await agent?.revokeDevice(String(id)); return snapshot(); });

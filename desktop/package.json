@@ -11,7 +11,8 @@
     "start": "electron .",
     "dist:mac": "electron-builder --mac dmg zip --arm64 --publish never",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
-    "predist:mac": "sh ../agent/native/build.sh"
+    "predist:mac": "sh ../agent/native/build.sh && sh ../agent/native/av/build-mac.sh && sh ../agent/native/av/build-camera.sh && sh ../agent/native/av/package-audio.sh",
+    "predist:win": "node ../agent/native/av/free/build-windows.cjs && node verify-av-windows.cjs"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -33,7 +34,13 @@
       "tray.png",
       "package.json",
       "icon.png",
-      "service-power.cjs"
+      "service-power.cjs",
+      "av-host.cjs",
+      "av-install.cjs",
+      "av-host-preload.cjs",
+      "av-host.html",
+      "av-host-renderer.js",
+      "av-pcm-worklet.js"
     ],
     "extraResources": [
       {
@@ -46,7 +53,19 @@
           "!native/*.m",
           "!native/build.sh",
           "!native/*.h",
-          "!node_modules/**"
+          "!node_modules/**",
+          "!native/av/vendor/**",
+          "!native/av/windows/**",
+          "!native/av/free/**",
+          "!native/av/build/**",
+          "!native/av/*.cpp",
+          "!native/av/*.mm",
+          "!native/av/*.c",
+          "!native/av/*.swift",
+          "!native/av/*.sh",
+          "!native/av/*.entitlements",
+          "!native/av/*-Info.plist",
+          "!native/av/*.h"
         ]
       },
       {
@@ -76,15 +95,36 @@
         "NSLocalNetworkUsageDescription": "用于让局域网内的启动台发现并连接这台电脑。",
         "NSBonjourServices": [
           "_launchpad._tcp."
-        ]
+        ],
+        "NSMicrophoneUsageDescription": "仅在你启用平板扬声器共享时读取启动台虚拟音频设备。",
+        "NSCameraUsageDescription": "用于将平板画面提供给启动台虚拟摄像头。",
+        "NSAudioCaptureUsageDescription": "仅在你开启平板扬声器共享时，将电脑播放的声音传到已配对平板。"
       },
-      "icon": "icon.png"
+      "icon": "icon.png",
+      "extraResources": [
+        {
+          "from": "../agent/native/av/build/LaunchpadAudio-1.0.0.pkg",
+          "to": "agent/native/av/build/LaunchpadAudio-1.0.0.pkg"
+        }
+      ],
+      "extraFiles": [
+        {
+          "from": "../agent/native/av/LaunchpadCamera.systemextension",
+          "to": "Library/SystemExtensions/com.moyuu.launchpad.camera-extension.systemextension"
+        }
+      ]
     },
     "win": {
       "target": "nsis",
       "artifactName": "launchpad-companion-${version}-windows-${arch}-setup.${ext}",
       "icon": "icon.png",
-      "signExecutable": false
+      "signExecutable": false,
+      "extraResources": [
+        {
+          "from": "../agent/native/av/free/build",
+          "to": "agent/native/av/free/build"
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,

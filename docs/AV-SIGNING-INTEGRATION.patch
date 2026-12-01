@@ -1,0 +1,39 @@
+--- a/desktop/sign-mac.cjs
++++ b/desktop/sign-mac.cjs
+@@ -20,6 +20,8 @@
+ 
+   const app = path.resolve(options.app);
+   const helper = path.join(app, 'Contents/Resources/agent/native/mac-control');
++  const audioHelper = path.join(app, 'Contents/Resources/agent/native/av/av-audio-helper');
++  const audioIdentifier = 'com.moyuu.launchpad.av-audio-helper';
+   const requirement = identifier => `identifier "${identifier}" and certificate leaf = H"${baseline.certificateSha1}"`;
+   const previousOptions = options.optionsForFile;
+   await signAsync({
+@@ -30,7 +32,7 @@
+     keychain: profile.keychain,
+     preAutoEntitlements: false,
+     preEmbedProvisioningProfile: false,
+-    binaries: [...new Set([...(options.binaries || []), helper])],
++    binaries: [...new Set([...(options.binaries || []), helper, audioHelper])],
+     optionsForFile(file) {
+       const settings = {...(previousOptions?.(file) || {}), hardenedRuntime: false, timestamp: 'none'};
+       const resolved = path.resolve(file);
+@@ -39,11 +41,17 @@
+         settings.requirements = '=designated => ' + requirement(baseline.helperIdentifier);
+         settings.additionalArguments = [...(settings.additionalArguments || []), '--identifier', baseline.helperIdentifier];
+       }
++      if (resolved === audioHelper) {
++        settings.requirements = '=designated => ' + requirement(audioIdentifier);
++        settings.additionalArguments = [...(settings.additionalArguments || []), '--identifier', audioIdentifier];
++      }
++      if (resolved.endsWith('com.moyuu.launchpad.camera-extension.systemextension'))
++        settings.entitlements = path.resolve(__dirname, '../agent/native/av/CameraExtension.entitlements');
+       return settings;
+     },
+   });
+   const identities = [];
+-  for (const [file, identifier] of [[app, baseline.appIdentifier], [helper, baseline.helperIdentifier]]) {
++  for (const [file, identifier] of [[app, baseline.appIdentifier], [helper, baseline.helperIdentifier], [audioHelper, audioIdentifier]]) {
+     await exec('/usr/bin/codesign', ['--verify', '--strict', '-R', '=' + requirement(identifier), file]);
+     const inspected = await exec('/usr/bin/codesign', ['-d', '-r-', file]);
+     identities.push({identifier, designatedRequirement: (inspected.stdout + inspected.stderr).trim()});
