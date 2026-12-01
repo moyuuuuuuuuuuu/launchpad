@@ -1,6 +1,7 @@
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 public class LaunchpadSwitcher {
  [StructLayout(LayoutKind.Sequential)] struct K { public ushort vk,scan;public uint flags,time;public UIntPtr extra; }
  [StructLayout(LayoutKind.Sequential)] struct M {public int x,y;public uint data,flags,time;public UIntPtr extra;}
@@ -14,14 +15,13 @@ public class LaunchpadSwitcher {
  public static void Key(ushort key,bool down){I i=new I();i.type=1;i.u.k.vk=key;i.u.k.flags=down?0u:2u;if(SendInput(1,new I[]{i},Marshal.SizeOf(typeof(I)))!=1)throw new Exception("系统拒绝切换按键，请确认电脑已解锁，且目标应用没有以管理员身份运行");}
  public static void Tap(ushort key){Key(key,true);Key(key,false);}
  public static void Step(int delta){if(delta==0||Math.Abs(delta)>5)throw new Exception("切换步数无效");try{if(delta<0)Key(0x10,true);for(int n=0;n<Math.Abs(delta);n++)Tap(9);}finally{if(delta<0)Key(0x10,false);}}
+ public static string ReadLine(){var read=Task.Run(()=>Console.In.ReadLine());return read.Wait(10000)?read.Result:null;}
 }
 '@
 $held=$false
 try {
  while($true){
-  $lineTask=[Console]::In.ReadLineAsync()
-  if(!$lineTask.Wait(3000)){break}
-  $line=$lineTask.Result
+  $line=[LaunchpadSwitcher]::ReadLine()
   if($null -eq $line){break}
   $request=$line|ConvertFrom-Json
   $errorText=$null

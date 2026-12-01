@@ -1,6 +1,6 @@
 {
   "name": "launchpad-ui-checks",
   "private": true,
-  "scripts": {"test": "node check.cjs"},
+  "scripts": {"test": "node check.cjs && node check.cjs --native"},
   "devDependencies": {"jsdom": "26.1.0"}
 }

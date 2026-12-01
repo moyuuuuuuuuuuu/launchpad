@@ -42,7 +42,7 @@ export async function createAgent(options = {}) {
   const switcher=createSwitcher(options.switcher);
   const commands = createCommands({platform,catalog,history});
   const transfers = await createTransfers(dataDir,options.receiveDir);
-  const info = () => ({ id: config.id, name: config.displayName || platform.system.name, os: platform.system.os, version: '0.4.0', capabilities: ['scenes','audioDevices','micMute','clipboard','transfers','wake','switcher'], actions: platform.actions, publicKey });
+  const info = () => ({ id: config.id, name: config.displayName || platform.system.name, os: platform.system.os, version: '0.4.3', capabilities: ['scenes','audioDevices','micMute','clipboard','transfers','wake','switcher'], actions: platform.actions, publicKey });
   let discovery, discoveryError = '';
   function refreshDiscovery() {
     discovery?.close(); discovery=undefined;
@@ -180,7 +180,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port = Number(process.env.PORT || 43120);
   const agent = await createAgent();
   agent.server.listen(port, process.env.LAUNCHPAD_HOST || '0.0.0.0', () => {
-    console.log('\n启动台控制端 0.4.0 · ' + agent.info().name);
+    console.log('\n启动台控制端 0.4.3 · ' + agent.info().name);
     for (const entries of Object.values(os.networkInterfaces())) for (const entry of entries || []) if (entry.family === 'IPv4' && !entry.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(entry.address)) console.log('平板连接地址：http://' + entry.address + ':' + port);
     console.log('本机界面：http://127.0.0.1:' + port);
     console.log('临时配对码：' + agent.pairCode + '（10 分钟有效）');

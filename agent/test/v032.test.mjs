@@ -10,7 +10,7 @@ test('Windows shell round-trips Chinese paths and forces redirected UTF-8; launc
  const args=powershellArguments(script),decoded=Buffer.from(args.at(-1),'base64').toString('utf16le');
  assert.ok(decoded.endsWith(script)); assert.match(decoded,/\[Console\]::OutputEncoding=\[System.Text.UTF8Encoding\]::new\(\$false\)/);
  assert.deepEqual(launchResult({mode:'activated',focused:true}),{mode:'activated'});
- assert.equal(launchResult({mode:'launched',focused:false}).warning,'已请求打开应用；若窗口未切换，请确认应用已完成启动');
+ assert.match(launchResult({mode:'launched',focused:false}).warning,/尚未确认应用窗口已置前/);
  assert.equal(launchResult({mode:'launched',focused:false}).warningCode,'window-pending');
 });
 

@@ -100,3 +100,47 @@ html.lp-screen-sleeping #lp-dark .lp-sleep{position:fixed;inset:0;width:100vw;he
 #lp-dark .lp-iconbtn>svg{display:block;flex-shrink:0;margin:0;position:static;transform:none}
 
 #lp-dark .lp-hostname-editor{display:flex;align-items:flex-end;gap:10px;margin-top:18px;flex-wrap:wrap}#lp-dark .lp-hostname-editor .lp-field{flex:1;min-width:170px;margin:0}#lp-dark .lp-hostname-editor button{min-height:46px}
+
+#lp-dark .lp-brightness-controls { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+#lp-dark .lp-brightness-controls .lp-dim { flex: 1; min-width: 0; padding: 0; }
+#lp-dark .lp-brightness-custom { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+#lp-dark .lp-brightness-custom .lp-dim-number { width: 76px; min-height: 44px; margin: 0; padding: 8px; text-align: center; }
+
+/* A diagonal wash with two diffuse colours drifting toward each other. */
+#lp-dark .lp-saver-flow { display: none; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#lp-dark .lp-sleep[data-style="breath"] {
+  --saver-flow-a: rgba(var(--accent-rgb), .18);
+  --saver-flow-b: #659e8e20;
+  background: linear-gradient(135deg, #171521 0%, #111317 52%, #111b18 100%);
+}
+#lp-dark[data-theme="light"] .lp-sleep[data-style="breath"] {
+  --saver-flow-a: rgba(var(--accent-rgb), .14);
+  --saver-flow-b: #79bca529;
+  background: linear-gradient(135deg, #edf0ff 0%, #fafbff 50%, #e3f5ef 100%);
+}
+#lp-dark .lp-sleep[data-style="breath"] .lp-saver-flow { display: block; }
+#lp-dark .lp-sleep[data-style="breath"] .lp-sleepring { width: min(68vmin, 560px); height: auto; max-width: none; aspect-ratio: 1; }
+#lp-dark .lp-saver-flow::before,
+#lp-dark .lp-saver-flow::after { content: ''; position: absolute; width: 140%; height: 160%; border-radius: 50%; }
+#lp-dark .lp-saver-flow::before {
+  top: -85%; left: -65%;
+  background: radial-gradient(ellipse, var(--saver-flow-a) 0%, transparent 68%);
+  animation: lp-saver-flow-a 38s ease-in-out infinite alternate;
+}
+#lp-dark .lp-saver-flow::after {
+  bottom: -85%; right: -65%;
+  background: radial-gradient(ellipse, var(--saver-flow-b) 0%, transparent 68%);
+  animation: lp-saver-flow-b 43s ease-in-out infinite alternate;
+}
+@keyframes lp-saver-flow-a {
+  from { transform: translate(-3%, -2%) scale(1); }
+  to { transform: translate(24%, 22%) scale(1.12); }
+}
+@keyframes lp-saver-flow-b {
+  from { transform: translate(3%, 2%) scale(1.08); }
+  to { transform: translate(-23%, -21%) scale(1); }
+}
+@media(prefers-reduced-motion: reduce) {
+  #lp-dark .lp-saver-flow::before,
+  #lp-dark .lp-saver-flow::after { animation: none; }
+}

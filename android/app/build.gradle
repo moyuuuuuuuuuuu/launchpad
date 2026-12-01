@@ -6,11 +6,20 @@ android {
         applicationId 'com.moyuu.launchpad'
         minSdk 26
         targetSdk 35
-        versionCode 6
-        versionName '0.4.0'
+        versionCode 9
+        versionName '0.4.3'
+        manifestPlaceholders = [launchpadAppLabel: '启动台']
     }
     sourceSets { main { assets.srcDirs = ['../../web'] } }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    buildTypes { release { minifyEnabled false } }
+    buildTypes {
+        debug {
+            if (project.hasProperty('launchpadTestPackage')) {
+                applicationIdSuffix '.test'
+                manifestPlaceholders = [launchpadAppLabel: '启动台测试版']
+            }
+        }
+        release { minifyEnabled false }
+    }
 }

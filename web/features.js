@@ -12,6 +12,7 @@ window.createLaunchpadFeatures = function (context) {
     toast,
     icons,
     icon,
+    guardScrollClicks,
     native,
     callbacks,
     nextId,
@@ -106,15 +107,34 @@ window.createLaunchpadFeatures = function (context) {
     hostName = (id) => host(id)?.name || "电脑已移除";
   const home = el("section", "sf-home");
   home.innerHTML =
-    '<div class="lp-sectiontitle"><h2>我的场景</h2><span class="lp-sectionmeta">一键进入状态</span></div><div class="sf-cards"></div>';
+    '<div class="lp-sectiontitle"><h2>场景</h2></div><div id="lp-home-scenes" class="sf-scene-buttons" aria-label="快捷运行场景"></div>';
+  const sceneToggle = button("", () => {
+    state.mobileScenesExpanded = !state.mobileScenesExpanded;
+    save();
+    renderSceneToggle();
+  }, "sf-scene-toggle");
+  const sceneToggleLabel = el("span");
+  sceneToggle.append(icon("zap"), sceneToggleLabel, icon("chevron-right"));
+  sceneToggle.setAttribute("aria-controls", "lp-home-scenes");
   const newScene = button(
-    "＋ 新建场景",
-    () => editScene(null),
+    "",
+    () => openScenes(),
     "lp-textbutton",
   );
-  home.firstChild.append(newScene);
-  $(".lp-homeview").prepend(home);
+  newScene.classList.add("sf-scene-manage");
+  newScene.append(icon("ellipsis"), el("span", "sf-scene-manage-label", "管理场景"));
+  newScene.setAttribute("aria-label", "管理场景");
+  newScene.title = "管理场景";
+  home.firstChild.append(sceneToggle);
+  const addScene = button("＋", () => editScene(null), "sf-scene-add");
+  addScene.setAttribute("aria-label", "新增场景");
+  home.append(addScene, newScene);
+  const sceneRail = home.querySelector(".sf-scene-buttons");
+  guardScrollClicks(sceneRail);
+  $(".lp-header-scenes").append(home);
   const tools = el("div", "sf-tools");
+  tools.setAttribute("role", "group");
+  tools.setAttribute("aria-label", "快捷操作");
   for (const [name, ico, action] of [
     ["唤醒屏幕", "sun", () => single("wake")],
     ["声音设备", "audio-lines", () => openTool("audio")],
@@ -123,18 +143,63 @@ window.createLaunchpadFeatures = function (context) {
     ["文件传输", "files", () => openTool("files")],
     ["网站 / 文件夹", "folder-plus", () => openTool("shortcut")],
   ]) {
-    const b = button(name, action);
-    b.prepend(icon(ico));
+    const b = button("", action);
+    b.append(icon(ico), el("span", "sf-tool-label", name));
+    b.setAttribute("aria-label", name);
+    b.title = name;
     if (name === "麦克风静音") b.classList.add("sf-mic-button");
-    tools.append(b);
+    if (name === "声音设备") {
+      b.classList.add("sf-audio-entry");
+      b.querySelector(".sf-tool-label").textContent = "切换声音设备 →";
+      $(".lp-sound-module .lp-modhead").append(b);
+    } else if (name === "网站 / 文件夹") {
+      b.classList.add("sf-shortcut-entry");
+      $(".lp-app-sectiontitle").append(b);
+    } else tools.append(b);
   }
-  $(".lp-homeview").append(tools);
+  tools.firstElementChild.after($(".lp-actions"));
+  $(".lp-system-actions").append(tools);
   const switchPad = button("", () => {}, "sf-switch-pad");
-  switchPad.append(
-    icon("panels-top-left"),
-    el("span", "", "按住左右滑动，切换电脑应用"),
+  const switchCopy = el("span", "sf-switch-copy");
+  switchCopy.append(
+    el("strong", "sf-switch-name", "应用切换"),
+    el("span", "sf-switch-label", "按住左右滑动，切换电脑应用"),
     el("small", "", "松开确认 · 移出区域取消"),
   );
+  switchPad.append(
+    el("span", "sf-switch-direction sf-switch-prev", "‹"),
+    icon("panels-top-left"),
+    switchCopy,
+    el("span", "sf-switch-direction sf-switch-next", "›"),
+  );
+  const positionField = el("section", "sf-switch-setting");
+  const positionHead = el("div", "sf-position-head");
+  positionHead.append(icon("panels-top-left"), el("strong", "", "应用切换区"));
+  positionField.append(positionHead, el("p", "", "选择顺手的位置。切换区固定在屏幕边缘，滚动时也能操作。"));
+  const positionChoices = el("div", "sf-switch-position");
+  positionChoices.setAttribute("role", "group");
+  positionChoices.setAttribute("aria-label", "应用切换区位置");
+  for (const [position, label, hint] of [
+    ["bottom", "固定底部", "左右滑动"], ["left", "固定左侧", "上下滑动"], ["right", "固定右侧", "上下滑动"],
+  ]) {
+    const choice = button("", () => {
+      void finishGesture(gesture, "cancel");
+      state.switcherPosition = position;
+      save();
+      update();
+    }, "sf-position-choice");
+    choice.dataset.switchPosition = position;
+    choice.setAttribute("aria-label", label + "，" + hint);
+    const preview = el("span", "sf-position-preview");
+    preview.setAttribute("aria-hidden", "true");
+    preview.append(el("span", "sf-position-preview-dock"));
+    choice.append(preview, el("strong", "", label), el("small", "", hint));
+    positionChoices.append(choice);
+  }
+  positionField.append(positionChoices, el("small", "sf-position-hint", "按住滑动选择 · 松开确认 · 移出取消"));
+  $('.lp-switch-settings').append(positionField);
+  const verticalSwitch = () => ["left", "right"].includes(state.switcherPosition);
+  const switchHint = () => verticalSwitch() ? "按住上下滑动，切换电脑应用" : "按住左右滑动，切换电脑应用";
   switchPad.setAttribute(
     "aria-label",
     "电脑应用切换，按住左右滑动，松开确认；键盘按左右键选择，回车确认，Escape 取消",
@@ -142,7 +207,7 @@ window.createLaunchpadFeatures = function (context) {
   $(".lp-homeview").append(switchPad);
   let gesture = null;
   function switchLabel(text) {
-    switchPad.querySelector("span").textContent = text;
+    switchPad.querySelector(".sf-switch-label").textContent = text;
   }
   async function finishGesture(g, command) {
     if (!g || g.ending) return;
@@ -171,7 +236,7 @@ window.createLaunchpadFeatures = function (context) {
       if (gesture === g) {
         gesture = null;
         switchPad.classList.remove("sf-held");
-        switchLabel("按住左右滑动，切换电脑应用");
+        switchLabel(switchHint());
       }
     }
   }
@@ -215,6 +280,7 @@ window.createLaunchpadFeatures = function (context) {
     const g = {
       target,
       startX: x,
+      vertical: verticalSwitch(),
       desired: 0,
       sent: 0,
       session: null,
@@ -230,18 +296,19 @@ window.createLaunchpadFeatures = function (context) {
       .then((result) => {
         g.session = result.session;
         if (g.ending) return;
-        switchLabel("左右滑动选择 · 松开确认");
+        switchLabel((g.vertical ? "上下" : "左右") + "滑动选择 · 松开确认");
         flushGesture(g);
         g.heartbeat = setInterval(() => {
-          if (g.ending || g.flushing) return;
-          enqueue(g, "ping").catch(() => finishGesture(g, "cancel"));
+          if (g.ending || g.flushing || g.pinging) return;
+          g.pinging = true;
+          enqueue(g, "ping").catch(() => finishGesture(g, "cancel")).finally(() => { g.pinging = false; });
         }, 500);
       })
       .catch((error) => {
         if (gesture === g) {
           gesture = null;
           switchPad.classList.remove("sf-held");
-          switchLabel("按住左右滑动，切换电脑应用");
+          switchLabel(switchHint());
         }
         toast(error.message, "error");
       });
@@ -250,7 +317,7 @@ window.createLaunchpadFeatures = function (context) {
   switchPad.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    const g = beginGesture(e.clientX);
+    const g = beginGesture(verticalSwitch() ? e.clientY : e.clientX);
     if (g) {
       g.pointer = e.pointerId;
       switchPad.setPointerCapture(e.pointerId);
@@ -262,7 +329,7 @@ window.createLaunchpadFeatures = function (context) {
     e.preventDefault();
     g.desired = Math.max(
       -30,
-      Math.min(30, Math.trunc((e.clientX - g.startX) / 40)),
+      Math.min(30, Math.trunc(((g.vertical ? e.clientY : e.clientX) - g.startX) / 40)),
     );
     flushGesture(g);
   });
@@ -284,11 +351,11 @@ window.createLaunchpadFeatures = function (context) {
     if (gesture && !gesture.ending) void finishGesture(gesture, "cancel");
   });
   switchPad.addEventListener("keydown", (e) => {
-    if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
       e.preventDefault();
       const g = gesture || beginGesture();
       if (g) {
-        g.desired += e.key === "ArrowLeft" ? -1 : 1;
+        g.desired += ["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 1;
         flushGesture(g);
       }
     } else if (e.key === "Enter" || e.key === "Escape") {
@@ -318,8 +385,9 @@ window.createLaunchpadFeatures = function (context) {
       (n) => (n.hidden = n !== page),
     );
     page.hidden = false;
+    page.dataset.mode = mode;
     root.dataset.view = "scenes";
-    $(".lp-brandtitle").textContent = "场景";
+    $(".lp-brandtitle").textContent = "启动台";
     $$("[data-view]").forEach((n) =>
       n.dataset.view === "scenes"
         ? n.setAttribute("aria-current", "page")
@@ -338,7 +406,7 @@ window.createLaunchpadFeatures = function (context) {
     back.prepend(icon("chevron-left"));
     const head = el("div", "sf-page-head"),
       copy = el("div");
-    copy.append(el("h1", "", title), el("p", "lp-pagedescription", subtitle));
+    copy.append(el("p", "lp-eyebrow", pageMode === "editor" ? "SCENE EDITOR" : "AUTOMATION"), el("h1", "", title), el("p", "lp-pagedescription", subtitle));
     head.append(copy);
     page.append(back, head);
     return head;
@@ -362,7 +430,7 @@ window.createLaunchpadFeatures = function (context) {
     const more = button("", () => editScene(scene), "sf-more");
     more.setAttribute("aria-label", "编辑 " + scene.name);
     more.append(icon("ellipsis"));
-    top.append(art, more);
+    top.append(el("small", "sf-scene-number", String(state.scenes.indexOf(scene) + 1).padStart(2, "0")), art, more);
     const name = el("h3", "", scene.name),
       description = el(
         "p",
@@ -388,8 +456,16 @@ window.createLaunchpadFeatures = function (context) {
       badge.dataset.host = id;
       hosts.append(badge);
     }
+    a.title = [...new Set(scene.steps.map(s => hostName(s.hostId)))].join(' · ');
     go.disabled = runner.busy;
-    a.append(top, name, description, hosts, go);
+    const footer = el("div", "sf-card-footer");
+    const copy = button("复制", () => {
+      if (state.scenes.length >= 24) return toast("最多保存 24 个场景", "warning");
+      const duplicate = structuredClone(scene); duplicate.id = uid(); duplicate.name = (scene.name + " 副本").slice(0, 80);
+      state.scenes.push(duplicate); save(); renderHome(); openScenes();
+    }, "lp-textbutton");
+    footer.append(copy, button("编辑", () => editScene(scene), "lp-textbutton"), go);
+    a.append(top, name, description, hosts, footer);
     return a;
   }
   function cards(container) {
@@ -406,13 +482,30 @@ window.createLaunchpadFeatures = function (context) {
   }
   function renderHome() {
     home.hidden = !devices().length;
-    cards(home.querySelector(".sf-cards"));
+    renderSceneToggle();
+    const shortcuts = home.querySelector(".sf-scene-buttons");
+    shortcuts.replaceChildren();
+    for (const scene of state.scenes) {
+      const shortcut = button("", () => startScene(scene), "sf-scene-shortcut");
+      shortcut.setAttribute("aria-label", "运行场景：" + scene.name);
+      shortcut.title = scene.name;
+      shortcut.append(icon(scene.icon || "zap"), el("span", "sf-scene-label", scene.name));
+      shortcut.disabled = runner.busy;
+      shortcuts.append(shortcut);
+    }
     update();
     icons();
   }
+  function renderSceneToggle() {
+    const expanded = !!state.mobileScenesExpanded;
+    home.dataset.expanded = String(expanded);
+    sceneToggle.setAttribute("aria-expanded", String(expanded));
+    sceneToggle.setAttribute("aria-label", (expanded ? "收起" : "展开") + "场景（" + state.scenes.length + "个）");
+    sceneToggleLabel.textContent = "场景 · " + state.scenes.length;
+  }
   function openScenes() {
     openPage("scenes");
-    const head = header("我的场景", "把常用操作，变成一个按钮。");
+    const head = header("把一连串操作，变成一次点击。", "组合应用、系统操作和声音设置，创建属于你的工作流程。");
     head.append(
       button("＋ 新建场景", () => editScene(null), "lp-localbutton primary"),
     );
@@ -426,6 +519,9 @@ window.createLaunchpadFeatures = function (context) {
       );
       page.append(resume);
     }
+    const backupControls = el("div", "sf-row sf-backup-controls");
+    backupControls.append(button("备份到当前电脑", () => backup(true)), button("从当前电脑导入", restoreBackup));
+    page.append(backupControls);
     const grid = el("div", "sf-cards");
     cards(grid);
     page.append(
@@ -436,12 +532,6 @@ window.createLaunchpadFeatures = function (context) {
         "每一步可以指定不同电脑。场景在本机保存，并可备份到当前电脑。",
       ),
     );
-    const row = el("div", "sf-row");
-    row.append(
-      button("备份到当前电脑", () => backup(true)),
-      button("从当前电脑导入", restoreBackup),
-    );
-    page.append(row);
     icons();
   }
   function syncDraft() {
@@ -470,8 +560,8 @@ window.createLaunchpadFeatures = function (context) {
   }
   function drawEditor() {
     const head = header(
-      draftId ? "编辑场景" : "新建场景",
-      "按顺序执行，每一步都由你安排。",
+      draft.name,
+      "选择目标设备并按顺序编排动作。",
     );
     const actions = el("div", "sf-row");
     actions.append(
@@ -479,12 +569,11 @@ window.createLaunchpadFeatures = function (context) {
         syncDraft();
         if (validateDraft()) startScene(draft);
       }),
-      button("保存场景", saveScene, "lp-localbutton primary"),
     );
     head.append(actions);
     const grid = el("div", "sf-editor-grid"),
       meta = el("aside", "sf-meta"),
-      content = el("div");
+      content = el("div", "sf-step-panel");
     const name = input(draft.name);
     name.className = "sf-scene-name";
     name.maxLength = 80;
@@ -544,13 +633,16 @@ window.createLaunchpadFeatures = function (context) {
         ),
       );
     }
-    content.append(el("h2", "", "操作步骤"));
+    const stepHeader = el("div", "sf-step-heading"), stepHeading = el("div");
+    stepHeading.append(el("p", "lp-eyebrow", "ACTION SEQUENCE"), el("h2", "", "场景步骤"));
+    stepHeader.append(stepHeading, button("＋ 添加操作", () => openBuilder(-1), "lp-localbutton sf-add"));
+    content.append(stepHeader);
     const steps = el("div", "sf-steps");
     draft.steps.forEach((step, i) => {
       const row = el("div", "sf-step");
       row.draggable = true;
       row.dataset.index = i;
-      const number = el("span", "sf-step-number", String(i + 1));
+      const number = el("span", "sf-step-number", String(i + 1).padStart(2, "0"));
       const main = button("", () => openBuilder(i), "sf-step-main");
       main.append(
         el("span", "", labelStep(step)),
@@ -608,7 +700,7 @@ window.createLaunchpadFeatures = function (context) {
       steps.append(el("p", "sf-empty", "添加第一个操作，开始安排你的场景。"));
     content.append(
       steps,
-      button("＋ 添加操作", () => openBuilder(-1), "lp-localbutton sf-add"),
+      button("保存场景", saveScene, "lp-localbutton primary sf-save-scene"),
       el(
         "p",
         "lp-note",
@@ -1029,25 +1121,30 @@ window.createLaunchpadFeatures = function (context) {
     icons();
   }
   function update() {
+    const position = ["left", "right"].includes(state.switcherPosition) ? state.switcherPosition : "bottom";
+    root.dataset.switcherPosition = position;
+    positionChoices.querySelectorAll("button").forEach(choice => choice.setAttribute("aria-pressed", String(choice.dataset.switchPosition === position)));
+    switchPad.setAttribute("aria-label", "电脑应用切换，" + switchHint() + "，松开确认；方向键选择，回车确认，Escape 取消");
+    if (!gesture) switchLabel(switchHint());
     if (gesture && gesture.target.id !== device()?.id)
       void finishGesture(gesture, "cancel");
     switchPad.disabled = !device() || (!isDemo() && !current().online);
-    tools
-      .querySelectorAll("button")
+    $$(".sf-tools button, .sf-audio-entry, .sf-shortcut-entry")
       .forEach(
         (b) => (b.disabled = !device() || (!isDemo() && !current().online)),
       );
     const mic = tools.querySelector(".sf-mic-button");
     mic.setAttribute("aria-pressed", String(!!audio?.microphone?.muted));
-    mic.lastChild?.nodeType === 3 &&
-      (mic.lastChild.textContent = audio?.microphone?.muted
-        ? "取消麦克风静音"
-        : "麦克风静音");
+    const micLabel = audio?.microphone?.muted ? "取消麦克风静音" : "麦克风静音";
+    mic.querySelector(".sf-tool-label").textContent = micLabel;
+    mic.setAttribute("aria-label", micLabel);
+    mic.title = micLabel;
     if (loadedHost !== device()?.id) {
       loadedHost = device()?.id;
       audio = null;
       lastAudioFetch = 0;
     }
+    $('.lp-output-name').textContent = audio?.outputs?.find(o => o.selected)?.name || device()?.name || '当前电脑';
     mic.disabled = mic.disabled || micBusy;
     $$(".sf-host-label").forEach((b) => {
       b.textContent = hostName(b.dataset.host);

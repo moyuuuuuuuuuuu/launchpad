@@ -87,7 +87,14 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
             view.backgroundColor = light ? UIColor(red:0.95,green:0.95,blue:0.97,alpha:1) : UIColor(red:0.04,green:0.04,blue:0.05,alpha:1); web.backgroundColor = view.backgroundColor; web.scrollView.backgroundColor = view.backgroundColor
         case "screen":
             awake = data["awake"] as? Bool ?? true; UIApplication.shared.isIdleTimerDisabled = awake
-            let value = data["dim"] as? Double ?? -1; dim = value < 0 ? nil : CGFloat(max(0.05,min(1,value))); UIScreen.main.brightness = dim ?? originalBrightness
+            let value = data["dim"] as? Double ?? -1
+            if value >= 0 {
+                if dim == nil { originalBrightness = UIScreen.main.brightness }
+                dim = CGFloat(max(0.01,min(1,value)))
+                UIScreen.main.brightness = dim!
+            } else if dim != nil {
+                dim = nil; UIScreen.main.brightness = originalBrightness
+            }
             setDirection(data["direction"] as? String ?? "auto")
         default: break
         }

@@ -8,6 +8,6 @@ export function powershellArguments(script) {
 export function launchResult(result) {
   return {
     mode: result.mode === 'activated' ? 'activated' : 'launched',
-    ...(result.focused === false ? { warningCode: 'window-pending', warning: '已请求打开应用；若窗口未切换，请确认应用已完成启动' } : {})
+    ...(result.focused === false ? { warningCode: 'window-pending', warning: '尚未确认应用窗口已置前，请检查电脑窗口或稍后重试' } : {})
   };
 }

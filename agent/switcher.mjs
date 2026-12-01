@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { powershellArguments } from "./windows-shell.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
-export function createSwitcher({ spawnWorker, leaseMs = 2000 } = {}) {
+export function createSwitcher({ spawnWorker, leaseMs = 8000, rpcTimeoutMs = 4500, startupTimeoutMs = 10000 } = {}) {
   let active = null,
     sequence = 0;
   async function worker() {
@@ -32,7 +32,7 @@ export function createSwitcher({ spawnWorker, leaseMs = 2000 } = {}) {
           session.pending.delete(id);
           reject(new Error("应用切换响应超时"));
           session.child.stdin.end();
-        }, 4500);
+        }, command === 'begin' ? startupTimeoutMs : rpcTimeoutMs);
       session.pending.set(id, { resolve, reject, timer });
       session.child.stdin.write(
         JSON.stringify({ id, command, delta }) + "\n",

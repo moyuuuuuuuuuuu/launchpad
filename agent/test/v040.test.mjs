@@ -320,6 +320,18 @@ test("app switcher scopes ownership, ignores duplicates and cancels on lease exp
     switcher.close();
   }
 });
+test("switcher tolerates a heartbeat gap longer than the previous two-second lease", async () => {
+  const commands=[],switcher=createSwitcher({spawnWorker:()=>fakeWorker(commands)});
+  try {
+    const {session}=await switcher.begin('laggy-device');
+    await new Promise(resolve=>setTimeout(resolve,2300));
+    await switcher.command('laggy-device',{session,command:'ping',sequence:1});
+    assert.equal(commands.some(command=>command.command==='cancel'),false);
+    await switcher.command('laggy-device',{session,command:'cancel'});
+    assert.equal(commands.at(-1).command,'cancel');
+  } finally {switcher.close();}
+});
+
 test("new HTTP routes require pairing and support backup, audio, clipboard and validated shortcuts", async () =>
   temp(async (dir) => {
     let clip = "",

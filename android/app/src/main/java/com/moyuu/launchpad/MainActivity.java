@@ -209,7 +209,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setTheme(String theme) { runOnUiThread(() -> { int color = "light".equals(theme) ? Color.rgb(241,242,246) : Color.rgb(12,12,14); web.setBackgroundColor(color); getWindow().setNavigationBarColor(color); getWindow().setStatusBarColor(color); }); }
         @JavascriptInterface public void screenPolicy(boolean awake, String direction, double dim) {
             runOnUiThread(() -> {
-                keepAwake = awake; brightness = dim < 0 ? -1 : (float)Math.max(.05, Math.min(1, dim));
+                keepAwake = awake;
+                brightness = dim < 0 ? -1 : (float)Math.max(.01, Math.min(1, dim));
                 int orientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR;
                 if ("landscape".equals(direction)) orientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
                 if ("portrait".equals(direction)) orientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
