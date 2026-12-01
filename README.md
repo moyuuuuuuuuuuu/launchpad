@@ -55,4 +55,6 @@
 
 连接用于可信局域网；ZeroTier 等私有网络可手动连接，高延迟会影响手势跟手性。详细使用边界与源码运行方式见使用指南。
 
-图标来自 [Lucide](web/vendor/LUCIDE-LICENSE.txt)，依赖采用各自许可证。
+## 开源协议
+
+本项目采用 [Apache License 2.0](LICENSE) 开源。图标来自 [Lucide](web/vendor/LUCIDE-LICENSE.txt)，第三方图标与依赖保留各自的许可证和版权声明。

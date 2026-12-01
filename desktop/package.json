@@ -2,6 +2,7 @@
   "name": "launchpad-companion",
   "productName": "启动台控制端",
   "version": "0.4.3",
+  "license": "Apache-2.0",
   "description": "启动台电脑控制端",
   "author": "Launchpad",
   "main": "main.cjs",
