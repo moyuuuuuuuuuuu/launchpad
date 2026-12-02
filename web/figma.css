@@ -109,7 +109,24 @@ body.light { background: #f5f6fa; }
 #lp-dark .lp-app-count { display: none; }
 #lp-dark .lp-app-sort-hint { order: 4; margin-left: 0; color: var(--lp-sub); font-size: var(--lp-font-caption); }
 #lp-dark .sf-shortcut-entry { margin-left: auto; order: 3; }
-#lp-dark[data-view] .lp-apps { grid-template-columns: repeat(auto-fill, 155px); gap: 9px; }
+#lp-dark[data-view] .lp-apps {
+  --lp-app-width: 155px;
+  display: flex; flex-wrap: nowrap; gap: 9px; min-width: 0; width: 100%;
+  overflow-x: auto; overflow-y: hidden; padding: 4px 0 10px;
+  overscroll-behavior-x: contain; touch-action: pan-x pan-y pinch-zoom;
+  scrollbar-width: thin; scrollbar-color: var(--range-trail) transparent;
+}
+#lp-dark[data-view] .lp-apps > .lp-app-shell,
+#lp-dark[data-view] .lp-apps > .lp-add-card { flex: 0 0 var(--lp-app-width); width: var(--lp-app-width); min-width: 0; }
+#lp-dark[data-view][data-compact="true"] .lp-apps { --lp-app-width: 136px; }
+#lp-dark[data-view] .lp-apps .lp-pad { touch-action: pinch-zoom; }
+/* Keep the lifted card outside the scrolling viewport while retaining card styles. */
+#lp-dark[data-view] .lp-apps.lp-app-drag-layer {
+  position: fixed; inset: 0; z-index: 1200; display: block; width: auto;
+  overflow: visible; padding: 0; margin: 0; pointer-events: none;
+}
+#lp-dark .lp-app-drag-layer > .lp-app-shell { position: absolute; opacity: .9; }
+#lp-dark .lp-apps:not(.lp-app-drag-layer) > .lp-app-shell.lp-dragging { opacity: .3; transform: none; }
 #lp-dark .lp-app-shell { --tile-rgb: 132,145,164; }
 #lp-dark .lp-app-shell[data-tone="blue"] { --tile-rgb: 105,151,196; }
 #lp-dark .lp-app-shell[data-tone="teal"] { --tile-rgb: 90,161,151; }
@@ -134,11 +151,11 @@ body.light { background: #f5f6fa; }
 #lp-dark .lp-add-card { border-style: dashed; color: var(--lp-sub); }
 #lp-dark[data-view] .lp-add-card .lp-art { display: grid; place-items: center; border-color: var(--card-border); color: var(--lp-sub); background: transparent; }
 #lp-dark .lp-add-card .lp-art svg { width: 14px; height: 14px; }
-#lp-dark .lp-system-actions { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
+#lp-dark .lp-system-actions { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 7px; }
 #lp-dark[data-view] .lp-actions, #lp-dark[data-view] .sf-tools { display: contents; }
 #lp-dark[data-view] .lp-actions .lp-pad, #lp-dark[data-view] .sf-tools .lp-localbutton {
-  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px;
-  min-width: 0; min-height: 51px; height: 51px; padding: 9px 12px;
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px;
+  min-width: 0; min-height: 51px; height: 51px; padding: 9px 10px;
   border: 1px solid var(--card-border); border-radius: 12px; background: var(--panel); box-shadow: inset 0 1px 0 #ffffff04;
   font-size: var(--lp-font-caption); white-space: nowrap;
 }
@@ -158,6 +175,19 @@ body.light { background: #f5f6fa; }
 #lp-dark[data-view] .lp-artist { font-size: var(--lp-font-caption); line-height: 18px; margin-top: 3px; }
 #lp-dark[data-view] .lp-play { width: 32px; height: 32px; min-height: 32px; border: 1px solid var(--card-border); background: #ffffff0a; }
 #lp-dark .lp-play svg { width: 13px; height: 13px; }
+#lp-dark .lp-media-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
+#lp-dark[data-view] .lp-media-controls .lp-media-key {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; min-height: 44px; padding: 0;
+  border: 1px solid var(--card-border); border-radius: 50%; background: #ffffff0a; color: var(--lp-text);
+}
+#lp-dark .lp-media-key svg { width: 16px; height: 16px; }
+#lp-dark .lp-media-key:disabled { opacity: .4; cursor: default; }
+@media (max-width: 450px) {
+  #lp-dark .lp-mediarow { flex-wrap: wrap; }
+  #lp-dark .lp-mediarow .lp-track { flex-basis: calc(100% - 60px); }
+  #lp-dark .lp-media-controls { flex-basis: 100%; justify-content: center; margin-top: 4px; }
+}
 #lp-dark .lp-module[aria-label="媒体控制"]::after { content: ""; display: block; position: static; width: 100%; height: 2px; margin-top: 16px; filter: none; animation: none; background: linear-gradient(90deg, var(--accent) 36%, #ffffff18 36%); opacity: .5; }
 #lp-dark .lp-sound-module .lp-modhead { height: 24px; margin-bottom: 12px; }
 #lp-dark[data-view] .lp-volumehead { margin: 0; font-size: var(--lp-font-body); gap: 12px; }
@@ -402,6 +432,9 @@ body.light { background: #f5f6fa; }
 #lp-dark .lp-system-actions [data-action="截图"] { --tool-rgb: 182,131,152; }
 #lp-dark .lp-system-actions [data-action="显示桌面"] { --tool-rgb: 90,161,151; }
 #lp-dark .lp-system-actions [aria-label="唤醒屏幕"] { --tool-rgb: 183,148,96; }
+#lp-dark .lp-system-actions [aria-label="关机"] { --tool-rgb: 194,123,130; }
+#lp-dark .sf-shutdown-actions { justify-content: flex-end; margin-top: 18px; }
+#lp-dark .sf-shutdown-confirm { color: #e3a6ad; border-color: #c87f8644; background: #c87f8612; }
 #lp-dark .lp-system-actions [aria-label="文字剪贴板"] { --tool-rgb: 105,151,196; }
 #lp-dark .lp-system-actions [aria-label="文件传输"] { --tool-rgb: 90,161,151; }
 #lp-dark[data-view] .lp-system-actions .lp-pad,
@@ -472,7 +505,6 @@ body.light { background: #f5f6fa; }
   #lp-dark[data-view] .lp-app-sectiontitle { height: auto; min-height: 28px; flex-wrap: wrap; gap: 7px; }
   #lp-dark .lp-app-sort-hint { font-size: var(--lp-font-caption); }
   #lp-dark .sf-shortcut-entry { margin-left: auto; font-size: var(--lp-font-body); }
-  #lp-dark[data-view] .lp-apps { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
   #lp-dark[data-view] .lp-apps .lp-pad, #lp-dark .lp-add-card { min-height: 124px; height: 124px; padding: 13px; }
   #lp-dark[data-view] .lp-apps .lp-pad .lp-padlabel, #lp-dark .lp-add-card strong { font-size: var(--lp-font-body); }
   #lp-dark[data-view] .lp-app-kind, #lp-dark .lp-add-card small { font-size: var(--lp-font-caption); }

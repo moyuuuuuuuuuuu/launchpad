@@ -5,17 +5,17 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { createAgent } from '../server.mjs';
-import { performAction } from '../platform.mjs';
+import { performAction, shutdownSystemCommand } from '../platform.mjs';
 
 const launches = [], executed = [];
 const dataDir = await mkdtemp(path.join(os.tmpdir(), 'launchpad-api-test-'));
 const platform = {
-  system: { name: 'Test Mac', os: 'mac' }, actions: ['lock', 'volume'],
+  system: { name: 'Test Mac', os: 'mac' }, actions: ['lock', 'volume', 'shutdown'],
   listInstalledApps: async () => [{ id: 'app-one', name: 'Sample App', target: '/Applications/Sample.app', kind: 'path' }],
   validateCustomApp: async () => { throw new Error('无效应用路径'); },
   launchApp: async app => { launches.push(app.target); return { mode: 'activated' }; },
   getAudio: async () => ({ volume: 33, muted: false, available: true }),
-  performAction: async (action, value) => { if (!['lock', 'volume'].includes(action)) throw new Error('不支持的操作'); executed.push({ action, value }); }
+  performAction: async (action, value) => { if (!['lock', 'volume', 'shutdown'].includes(action)) throw new Error('不支持的操作'); executed.push({ action, value }); }
 };
 const agent = await createAgent({ dataDir, platform, pairCode: '123456', discovery: false });
 await new Promise(resolve => agent.server.listen(0, '127.0.0.1', resolve));
@@ -61,6 +61,18 @@ test('real platform rejects malformed action values before invoking OS commands'
   await assert.rejects(performAction('volume', '90'), /整数/);
   await assert.rejects(performAction('volume', 120), /整数/);
   await assert.rejects(performAction('mute', 'false'), /布尔/);
+  await assert.rejects(performAction('shutdown', false), /确认/);
+});
+test('shutdown requires explicit confirmation and never forces application termination', async () => {
+  const before = executed.length;
+  for (const value of [undefined, false, 'true', 1])
+    assert.equal((await post('/api/action', { action: 'shutdown', value }, token)).status, 400);
+  assert.equal(executed.length, before);
+  assert.equal((await post('/api/action', { action: 'shutdown', value: true }, token)).status, 200);
+  assert.deepEqual(executed.at(-1), { action: 'shutdown', value: true });
+  assert.deepEqual(shutdownSystemCommand('darwin', true), ['/usr/bin/osascript', ['-e', 'tell application "System Events" to shut down']]);
+  assert.deepEqual(shutdownSystemCommand('win32', true), ['shutdown.exe', ['/s', '/t', '0']]);
+  assert.throws(() => shutdownSystemCommand('linux', true), /不支持/);
 });
 test('pair codes rotate, credentials can be revoked', async () => {
   agent.renewPairing(); assert.notEqual(agent.pairCode, '123456');

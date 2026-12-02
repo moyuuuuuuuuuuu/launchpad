@@ -63,13 +63,15 @@ enum ClientError: LocalizedError {
 final class LANTransport: NSObject, URLSessionTaskDelegate {
     private lazy var session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 16; configuration.timeoutIntervalForResource = 20
+        configuration.timeoutIntervalForRequest = 16; configuration.timeoutIntervalForResource = 300
         configuration.httpShouldSetCookies = false; configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration:configuration,delegate:self,delegateQueue:nil)
     }()
     func request(method: String, address: String, token: String, body: String, done: @escaping (Result<[String:Any],Error>) -> Void) {
-        guard let url = LAN.apiURL(address), ["GET","POST","DELETE"].contains(method), body.utf8.count <= 32768, token.count <= 1024 else { done(.failure(ClientError.message("请使用有效的局域网电脑地址"))); return }
+        guard let url = LAN.apiURL(address), ["GET","POST","DELETE"].contains(method), body.utf8.count <= 800000, token.count <= 1024 else { done(.failure(ClientError.message("请使用有效的局域网电脑地址"))); return }
         var request = URLRequest(url:url); request.httpMethod = method
+        let operation = (try? JSONSerialization.jsonObject(with:Data(body.utf8))) as? [String:Any]
+        if url.path.hasSuffix("/finish") || url.path.hasSuffix("/prefix") || (url.path == "/api/files" && method == "POST") || (url.path == "/api/file-mesh/relay" && ["begin","finish"].contains(operation?["op"] as? String ?? "")) { request.timeoutInterval = 300 }
         request.setValue("application/json",forHTTPHeaderField:"Accept")
         if !token.isEmpty { request.setValue("Bearer " + token,forHTTPHeaderField:"Authorization") }
         if !body.isEmpty { request.httpBody = Data(body.utf8); request.setValue("application/json",forHTTPHeaderField:"Content-Type") }

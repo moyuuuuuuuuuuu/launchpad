@@ -2,7 +2,7 @@
 
 把闲置 Android 平板变成电脑控制台：点开应用、切换窗口、控制声音，让一连串操作变成一次点击。支持 Windows / macOS，平板界面离线可用。
 
-[下载 0.4.3 测试版](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.3) · [更新说明](RELEASE-0.4.3.md) · [使用指南](docs/USAGE.md)
+[下载 0.4.6 Beta](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.1) · [更新说明](RELEASE-0.4.6-beta.1.md) · [使用指南](docs/USAGE.md)
 
 ![启动台深色首页：应用卡片、系统操作、媒体与音量控制](docs/images/home-dark.jpg)
 
@@ -10,7 +10,7 @@
 
 ## 可以做什么
 
-- **应用启动与切换**：Windows / Mac 多设备管理，应用卡片直接拖动，触屏长按排序。
+- **应用启动与切换**：Windows / Mac 多设备管理，应用卡片单行横向滑动，长按拖拽排序。
 - **一键场景**：组合打开应用、系统操作和声音设置，支持跨电脑编排、暂停与重试。
 - **系统与声音控制**：锁屏、截图、显示桌面、媒体控制、音量及输入 / 输出设备切换。
 - **内容传递**：双向文字剪贴板、文件传输、网站与文件夹快捷入口。
@@ -20,15 +20,15 @@
 
 | 平台 | 安装包 |
 | --- | --- |
-| Android 8.0+ | [0.4.3 APK 测试包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.3/launchpad-0.4.3-android-test.apk) |
-| Windows x64 | [0.4.3 EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.3/launchpad-companion-0.4.3-windows-x64-setup.exe) |
-| macOS 13+ · Apple 芯片 | [旧版 0.4.0 DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.0/launchpad-companion-0.4.0-mac-arm64.dmg)，不含本轮更新 |
+| Android 8.0+ | [0.4.6 Beta APK · 原版覆盖升级](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.1/launchpad-0.4.6-beta.1-android.apk) |
+| Windows x64 | [0.4.6 Beta EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.1/launchpad-companion-0.4.6-beta.1-windows-x64-setup.exe) |
+| macOS 13+ · Apple 芯片 | [0.4.6 Beta DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.1/launchpad-companion-0.4.6-beta.1-mac-arm64.dmg) |
 
 1. 电脑安装并打开控制端，平板安装 APK。
 2. 两端接入同一局域网，在平板新增设备，输入电脑端六位配对码；也可手动填写电脑地址。
 3. 添加常用应用，或创建自己的场景。
 
-**升级提示：** 更新电脑端前先从托盘退出旧版。Android 0.4.3 可直接覆盖此前的 0.4.1 / 0.4.2“启动台测试版”；与原包名的 0.4.0 可并存，首次安装测试版需要配对，无需卸载旧版。Windows 安装包未签名。
+**升级提示：** Android Beta 沿用原版包名和签名，打开 APK 选择更新即可覆盖原版 0.4.0 / 0.4.4 / 0.4.5 及本次发布前的原版 0.4.6 测试包，保留配对与设置，不要先卸载。历史 0.4.1–0.4.3 的独立“启动台测试版”属于另一应用，不能被本 APK 覆盖。更新电脑端前先从菜单栏 / 托盘退出旧版。Mac 使用固定本地签名、未 Apple 公证；Windows 未签名。
 
 ## 界面预览
 

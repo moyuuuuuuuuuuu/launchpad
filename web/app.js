@@ -4,6 +4,8 @@
   const $ = selector => root.querySelector(selector);
   const $$ = selector => [...root.querySelectorAll(selector)];
   const native = window.LaunchpadNative;
+  const power = window.createLaunchpadPowerPolicy();
+  let statusTask, suspended = document.hidden;
   const defaults = { devices: [], selected: 0, theme: 'dark', lightStart: '07:00', darkStart: '19:00', backgroundShade: 45, backgroundMask: 'soft', saverStyle: 'breath', saverClock: true, saverCaption: '', direction: 'auto', idle: 300, awake: true, dim: 12, switcherPosition: 'bottom', particles: true, background: 'meteor', intensity: 55, surface: 'liquid', autoConnect: true, autoDiscover: true, sound: false, compact: false, accent: 'purple', motion: !matchMedia('(prefers-reduced-motion: reduce)').matches };
   const bgNames = { meteor: '流星雨', aurora: '极光帷幕', prism: '液态棱镜', orbit: '星轨环' };
   const media = matchMedia('(prefers-color-scheme: light)');
@@ -13,7 +15,7 @@
   let view = 'home', detailApp = null, historyEntries = [], historyRequest = 0, discoveryPromise = null, discovered = [], lastScan = 0, audioContext;
   root.dataset.view = view;
   let discoveryPhase = 'idle', discoveryError = '', selectedDiscoveryId = '';
-  let features, selectedApps = new Map(), cancelAppDrag = null, appClickBlockedUntil = 0;
+  let features, fileHub, runningApps, selectedApps = new Map(), cancelAppDrag = null, appClickBlockedUntil = 0, appScrollFrame = 0;
   let saverScroll = {x:0,y:0}, appReturnToManage = false;
   try {
     const stored = JSON.parse(native ? native.loadState() : localStorage.getItem('launchpad-state') || '{}');
@@ -32,16 +34,18 @@
 
   async function request(address, endpoint, token, method = 'GET', payload) {
     const url = address.replace(/\/$/, '') + '/api/' + endpoint;
+    const fileCheck = endpoint === 'files' && method === 'POST' || /\/(finish|prefix)(\?|$)/.test(endpoint) || endpoint === 'file-mesh/relay' && ['begin','finish'].includes(payload?.op);
+    const requestTimeout = endpoint.startsWith('info?challenge=') ? 2500 : fileCheck ? 300000 : endpoint === 'execute' ? 35000 : 20000;
     if (native) {
       return new Promise((resolve, reject) => {
         const id = String(++sequence);
-        const timer = setTimeout(() => { callbacks.delete(id); reject(new Error('连接超时，请确认电脑控制端正在运行')); }, endpoint === 'execute' ? 35000 : 20000);
+        const timer = setTimeout(() => { callbacks.delete(id); reject(new Error('连接超时，请确认电脑控制端正在运行')); }, requestTimeout);
         callbacks.set(id, { resolve, reject, timer });
         native.request(id, method, url, token || '', payload === undefined ? '' : JSON.stringify(payload));
       });
     }
     try {
-      const response = await fetch(url, { method, headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(payload ? { 'Content-Type': 'application/json' } : {}) }, body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(endpoint === 'execute' ? 32000 : endpoint === 'apps' ? 20000 : 12000) });
+      const response = await fetch(url, { method, headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(payload ? { 'Content-Type': 'application/json' } : {}) }, body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(requestTimeout) });
       const data = await response.json(); if (!response.ok) throw new Error(data.error || '操作失败'); return data;
     } catch (error) { if (error.name === 'TypeError' || error.name === 'TimeoutError') throw new Error('无法连接电脑，请检查地址、网络和控制端'); throw error; }
   }
@@ -139,7 +143,7 @@
     $('[data-action="静音"]').title = audio.muted ? '取消静音' : '静音';
     $('.lp-muteicon').replaceChildren(icon(audio.muted ? 'volume-x' : 'volume-2'));
     updateRanges();
-    $('.lp-play').disabled = !ready;
+    $$('[data-media-action]').forEach(button => button.disabled = !ready);
     $('.lp-trackname').textContent = '系统媒体控制'; $('.lp-artist').textContent = d ? d.name + ' · 播放 / 暂停' : '连接后可用';
     $$('.lp-apps .lp-pad').forEach(b => b.setAttribute('aria-disabled', String(!ready)));
     $('.lp-app-count').textContent = '快速访问 ' + (device()?.apps.length || 0);
@@ -151,6 +155,8 @@
   }
   function render() {
     cancelAppDrag?.();
+    cancelAnimationFrame(appScrollFrame);
+    cancelAppDrag?.();
     const nav = $('.lp-devices'); nav.replaceChildren();
     state.devices.forEach((d, index) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'lp-device'; b.dataset.device = d.id;
@@ -161,7 +167,10 @@
     });
     const add = document.createElement('button'); add.className = 'lp-iconbtn'; add.setAttribute('aria-label', '新增设备'); add.append(icon('plus')); add.addEventListener('click', () => openModal('device', add)); nav.append(add);
     root.classList.toggle('lp-nodevices', !device()); $('.lp-empty').hidden = !!device();
-    const apps = $('.lp-apps'); apps.replaceChildren();
+    const apps = $('.lp-apps');
+    const appScroll = apps.dataset.deviceId === device()?.id ? apps.scrollLeft : 0;
+    apps.dataset.deviceId = device()?.id || '';
+    apps.replaceChildren();
     for (const app of device()?.apps || []) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'lp-pad' + (apps.children.length === 0 ? ' lp-lit' : '');
       const art = document.createElement('span'); art.className = 'lp-art'; art.append(icon(app.icon || 'app-window'));
@@ -184,10 +193,12 @@
       const hint = document.createElement('small'); hint.textContent = '扫描或手动添加';
       addCard.append(art, name, hint); addCard.addEventListener('click', () => openModal('app', addCard)); apps.append(addCard);
     }
+    apps.scrollLeft = appScroll;
     $('.lp-direction').value = state.direction; $('.lp-idle').value = String(state.idle); $('.lp-awake').checked = state.awake; $('.lp-particlecheck').checked = state.particles; $('.lp-dim').value = state.dim; $('.lp-dim-number').value = state.dim;
     // The native Activity performs physical rotation; layout follows its new viewport.
     root.classList.toggle('lp-portrait', !native && ['portrait', 'reversePortrait'].includes(state.direction));
     features?.render();
+    runningApps?.update();
     applyTheme(); appearance(); renderPreferences(); updateStatus();
   }
   async function checkDevice(d) {
@@ -196,11 +207,11 @@
     if (status.id !== d.id) throw new Error('电脑身份已变化，请重新配对');
     if (status.name) { if (d.computerName && d.computerName !== status.name && d.name === d.computerName) { d.name=status.name; save(); } d.computerName=status.name; }
     if (!d.publicKey && status.publicKey) { d.publicKey = status.publicKey; save(); }
-    transient.set(d.id, { online: true, audio: status.audio, metrics: status.metrics, latency: Math.round(performance.now() - started), version: status.version });
+    transient.set(d.id, { online: true, audio: status.audio, metrics: status.metrics, actions: status.actions || [], latency: Math.round(performance.now() - started), version: status.version });
     return status;
   }
   async function poll(force = false) {
-    if (polling || demo || document.hidden || !device() || (!force && !state.autoConnect)) return; polling = true;
+    if (polling || demo || suspended || document.hidden || !device() || (!force && !state.autoConnect)) return; polling = true;
     const d = device();
     try { await checkDevice(d); }
     catch (error) { transient.set(d.id, { online: false, audio: { available: false }, error: error.message }); if (state.autoDiscover && state.autoConnect && Date.now() - lastScan > 30000) scanComputers(false); }
@@ -323,8 +334,22 @@
     $('.lp-saver-image').hidden = !(state.saverStyle === 'custom' && saverMedia && !saverMedia.blob.type.startsWith('video/'));
     $('.lp-saver-video').hidden = !(state.saverStyle === 'custom' && saverMedia?.blob.type.startsWith('video/'));
   }
-  function sleep() { if (sleeping) return; if (state.saverStyle === 'custom' && !saverMedia) return toast('请先选择自定义屏保图片或视频', 'warning'); closeModal(); applyTheme(); saverScroll = {x:window.scrollX,y:window.scrollY}; sleeping = true; document.documentElement.classList.add('lp-screen-sleeping'); document.body.style.top = -saverScroll.y + 'px'; renderSaver(); $('.lp-sleep').hidden = false; $('.lp-sleep').focus(); root.querySelector('.lp-inner').inert = true; if (!$('.lp-saver-video').hidden) $('.lp-saver-video').play().catch(() => toast('视频无法播放，请换用 MP4 或图片', 'error')); screenPolicy(); }
-  function wake() { sleeping = false; applyTheme(); document.documentElement.classList.remove('lp-screen-sleeping'); document.body.style.top = ''; window.scrollTo(saverScroll.x,saverScroll.y); $('.lp-saver-video').pause(); $('.lp-sleep').hidden = true; root.querySelector('.lp-inner').inert = false; lastTouch = Date.now(); $('.lp-sleepbutton').focus({preventScroll:true}); screenPolicy(); atmosphere?.invalidate(); }
+  function sleep() {
+    if (sleeping) return;
+    if (state.saverStyle === 'custom' && !saverMedia) return toast('请先选择自定义屏保图片或视频', 'warning');
+    closeModal(); applyTheme(); saverScroll = {x:window.scrollX,y:window.scrollY}; sleeping = true;
+    document.documentElement.classList.add('lp-screen-sleeping'); document.body.style.top = -saverScroll.y + 'px';
+    renderSaver(); $('.lp-sleep').hidden = false; $('.lp-sleep').focus(); root.querySelector('.lp-inner').inert = true;
+    power.setScreensaver(true); atmosphere?.invalidate();
+    if (!$('.lp-saver-video').hidden) $('.lp-saver-video').play().catch(() => toast('视频无法播放，请换用 MP4 或图片', 'error'));
+    screenPolicy();
+  }
+  function wake() {
+    sleeping = false; applyTheme(); document.documentElement.classList.remove('lp-screen-sleeping'); document.body.style.top = '';
+    window.scrollTo(saverScroll.x,saverScroll.y); $('.lp-saver-video').pause(); $('.lp-sleep').hidden = true;
+    root.querySelector('.lp-inner').inert = false; lastTouch = Date.now(); $('.lp-sleepbutton').focus({preventScroll:true});
+    power.setScreensaver(false); screenPolicy(); atmosphere?.invalidate();
+  }
   function toggleAppearance() { openModal('appearance', document.activeElement); }
   async function restoreMedia() {
     try { [backgroundMedia, saverMedia] = await Promise.all([LaunchpadMedia.get('background'), LaunchpadMedia.get('screensaver')]); displayMedia(); }
@@ -358,18 +383,20 @@
   function appKind(app) { if(app.kind==='website')return '网站';if(app.kind==='folder')return '文件夹';return ({ globe: '浏览器', 'code-xml': '开发工具', terminal: '命令行', folder: '文件管理', 'message-circle': '聊天', 'music-2': '音乐', video: '视频', image: '图像', 'gamepad-2': '游戏', 'notebook-pen': '笔记', palette: '设计' })[app.icon || guessIcon(app.name)] || '应用'; }
   function showView(next) {
     cancelAppDrag?.();
+    runningApps?.hide();
     if(next==='scenes'){features?.openScenes();return;}
     features?.hidePage();
-    if (!['home','devices','history','detail','preferences'].includes(next)) return;
+    if (!['home','devices','history','detail','preferences','running'].includes(next)) return;
     if (!$('.lp-overlay').hidden) closeModal();
     view = next; root.dataset.view = next;
     $('.lp-homeview').hidden = next !== 'home';
-    for (const name of ['devices','history','detail','preferences']) $('.lp-' + name + 'view').hidden = name !== next;
+    for (const name of ['devices','history','detail','preferences','running']) { const page = $('.lp-' + name + 'view'); if (page) page.hidden = name !== next; }
     $('.lp-brandtitle').textContent = '启动台';
     $$('[data-view]').forEach(b => { if (b.dataset.view === next) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
     if (next === 'devices') refreshDevices();
     if (next === 'history') loadHistory();
     if (next === 'preferences') renderPreferences();
+    if (next === 'running') runningApps?.show();
     lastTouch = Date.now(); window.scrollTo({ top: 0, behavior: 'instant' }); icons();
   }
   function renderPreferences() {
@@ -674,11 +701,13 @@
   $('.lp-intensity').addEventListener('input', e => { state.intensity = Number(e.target.value); appearance(); }); $('.lp-intensity').addEventListener('change', save);
   $('.lp-material').addEventListener('change', e => { state.surface = e.target.value; appearance(); save(); }); $('.lp-motion').addEventListener('change', e => { state.motion = e.target.checked; appearance(); save(); });
   $('.lp-sleepbutton').addEventListener('click', sleep); $('.lp-preview-sleep').addEventListener('click', sleep); $('.lp-sleep').addEventListener('click', wake);
-  for (const event of ['wheel','touchmove']) document.addEventListener(event, e => { if (sleeping) e.preventDefault(); }, {passive:false});
+  for (const event of ['wheel','touchmove']) document.addEventListener(event, e => {
+    if (sleeping || root.dataset.sorting === 'true') e.preventDefault();
+  }, {passive:false, capture:true});
   document.addEventListener('keydown', e => { if (sleeping && ['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(e.key)) e.preventDefault(); }, true);
   const actionIds = { 锁屏: 'lock', 截图: 'screenshot', 显示桌面: 'desktop', 静音: 'mute' };
   $$('[data-action]').forEach(b => b.addEventListener('click', () => action(actionIds[b.dataset.action], b.dataset.action === '静音' ? !current().audio.muted : undefined)));
-  $('.lp-play').addEventListener('click', () => action('playPause'));
+  $$('[data-media-action]').forEach(button => button.addEventListener('click', () => action(button.dataset.mediaAction)));
   volumeSync = new VolumeSync({
     send: async (target, value) => { if (demo) return; if (transient.get(target.id)?.audio?.muted) await api('action', 'POST', { action: 'mute', value: false }, target); await api('action', 'POST', { action: 'volume', value }, target); },
     confirm: (target, value) => { const status = transient.get(target.id); if (status?.audio) { status.audio.volume = value; status.audio.muted = false; } },
@@ -697,9 +726,14 @@
     if (e.key === 'Escape') { if (cancelAppDrag) { cancelAppDrag(); return; } if(features?.back())return; if (sleeping) wake(); else if (!$('.lp-overlay').hidden) closeModal(); }
     if (e.key === 'Tab' && !$('.lp-overlay').hidden) { const nodes = [...$('.lp-dialog').querySelectorAll('button,input,select')].filter(n => !n.disabled && !n.closest('[hidden]')); const first = nodes[0], last = nodes[nodes.length - 1]; if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } }
   });
-  window.launchpadSuspend = () => { cancelAppDrag?.(); features?.suspend(); };
+  window.launchpadResume = () => { suspended = false; statusTask?.resume(); fileHub?.resume(); atmosphere?.resume?.(); };
+  window.launchpadSuspend = () => { suspended = true; statusTask?.pause(); cancelAppDrag?.(); features?.suspend(); fileHub?.suspend(); atmosphere?.suspend?.(); };
   window.launchpadBack = () => { if(features?.back())return; if (sleeping) wake(); else if (!$('.lp-overlay').hidden) closeModal(); else if (view !== 'home') showView('home'); else native?.backgroundApp(); };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { screenPolicy(); poll(); } });
+  document.addEventListener('visibilitychange', () => {
+    suspended = document.hidden;
+    if (suspended) { statusTask?.pause(); atmosphere?.suspend?.(); }
+    else { statusTask?.resume(); atmosphere?.resume?.(); screenPolicy(); }
+  });
   function tick() {
     const now = new Date(); const time = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
     if (state.theme === 'auto' && LaunchpadPrefs.resolveTheme('auto', media.matches, now, state.lightStart, state.darkStart) !== root.dataset.theme) applyTheme();
@@ -708,11 +742,15 @@
     if (!features?.busy && state.idle > 0 && Date.now() - lastTouch > state.idle * 1000 && !sleeping && $('.lp-overlay').hidden && $('.lp-appearance').hidden) sleep();
   }
   function attachSort(shell, app) {
-    const d = device(), pad = shell.querySelector('.lp-pad');
+    const d = device(), pad = shell.querySelector('.lp-pad'), rail = shell.parentElement;
     let drag = null;
-    pad.setAttribute('aria-description', '点击启动；鼠标拖动或触屏长按拖动排序；Alt 加方向键调整位置');
+    pad.setAttribute('aria-description', '点击启动；左右滑动浏览；长按后拖拽排序，拖到边缘继续滚动；Alt 加方向键调整位置');
     pad.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown');
-    const focusApp = () => root.querySelector('[data-app-id="' + CSS.escape(app.id) + '"] .lp-pad')?.focus({preventScroll: true});
+    const focusApp = () => {
+      const button = root.querySelector('[data-app-id="' + CSS.escape(app.id) + '"] .lp-pad');
+      button?.focus({preventScroll: true});
+      button?.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
+    };
     pad.addEventListener('keydown', e => {
       const delta = ['ArrowLeft','ArrowUp'].includes(e.key) ? -1 : ['ArrowRight','ArrowDown'].includes(e.key) ? 1 : 0;
       if (!e.altKey || !delta) return;
@@ -727,11 +765,22 @@
       const previous = drag;
       drag = null; cancelAppDrag = null;
       clearTimeout(previous.timer);
+      cancelAnimationFrame(previous.frame);
+      previous.layer?.remove();
       shell.classList.remove('lp-dragging');
-      shell.style.removeProperty('--lp-drag-x'); shell.style.removeProperty('--lp-drag-y');
       root.dataset.sorting = 'false'; clearTarget();
       if (pad.hasPointerCapture?.(previous.pointer)) pad.releasePointerCapture(previous.pointer);
       if (previous.active || previous.moved || !commit) appClickBlockedUntil = Date.now() + 500;
+      if (commit && previous.pan === 'x' && previous.touch && performance.now() - previous.lastTime < 80) {
+        let velocity = Math.max(-2, Math.min(2, previous.velocity || 0)), last = performance.now();
+        const glide = now => {
+          const elapsed = Math.min(32, now - last), before = rail.scrollLeft;
+          last = now; rail.scrollLeft += velocity * elapsed; velocity *= Math.pow(.92, elapsed / 16);
+          if (Math.abs(velocity) > .03 && rail.scrollLeft !== before && rail.isConnected)
+            appScrollFrame = requestAnimationFrame(glide);
+        };
+        appScrollFrame = requestAnimationFrame(glide);
+      }
       if (!commit || !previous.active || !previous.target || device()?.id !== d.id) return;
       const from = d.apps.findIndex(a => a.id === app.id), to = d.apps.findIndex(a => a.id === previous.target);
       if (from < 0 || to < 0 || from === to) return;
@@ -739,45 +788,97 @@
     }
     function activate() {
       if (!drag || !shell.isConnected || device()?.id !== d.id) return finish();
+      if (drag.moved) return;
       drag.active = true;
       document.getSelection()?.removeAllRanges();
       lastTouch = Date.now();
       shell.classList.add('lp-dragging'); root.dataset.sorting = 'true';
       pad.setPointerCapture?.(drag.pointer);
+      const rect = shell.getBoundingClientRect();
+      drag.layer = document.createElement('div');
+      drag.layer.className = 'lp-apps lp-app-drag-layer';
+      drag.layer.setAttribute('aria-hidden', 'true'); drag.layer.inert = true;
+      drag.preview = shell.cloneNode(true);
+      drag.preview.classList.remove('lp-dragging');
+      drag.preview.removeAttribute('data-app-id');
+      drag.preview.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;`;
+      drag.layer.append(drag.preview); root.append(drag.layer);
+      drag.frame = requestAnimationFrame(autoScroll);
+    }
+    function updateTarget() {
+      const g = drag, rect = rail.getBoundingClientRect();
+      const x = rect.width > 0 ? Math.max(rect.left + 1, Math.min(rect.right - 1, g.clientX)) : g.clientX;
+      const underPointer = document.elementsFromPoint ? document.elementsFromPoint(x, g.clientY) : [document.elementFromPoint(x, g.clientY)];
+      if (underPointer.some(node => node?.closest('.lp-app-shell') === shell)) {
+        clearTarget(); g.target = null; return;
+      }
+      let hit = underPointer.map(n => n?.closest('.lp-app-shell')).find(n => n && n !== shell && n.parentElement === rail);
+      if (!hit && underPointer.some(n => n?.closest('.lp-add-card')?.parentElement === rail))
+        hit = [...rail.querySelectorAll('.lp-app-shell')].filter(n => n !== shell).at(-1);
+      if (!hit && rect.width > 0 && g.clientY >= rect.top && g.clientY <= rect.bottom) {
+        hit = [...rail.querySelectorAll('.lp-app-shell')].filter(n => n !== shell)
+          .map(node => ({node, rect: node.getBoundingClientRect()}))
+          .filter(item => item.rect.right > rect.left && item.rect.left < rect.right)
+          .sort((a, b) => Math.abs((a.rect.left + a.rect.right) / 2 - x) - Math.abs((b.rect.left + b.rect.right) / 2 - x))[0]?.node;
+      }
+      clearTarget();
+      g.target = hit?.dataset.appId || null;
+      if (hit) hit.classList.add('lp-drop-target');
+    }
+    function autoScroll(time) {
+      const g = drag;
+      if (!g?.active) return;
+      const rect = rail.getBoundingClientRect(), edge = Math.min(48, rect.width / 4);
+      const elapsed = Math.min(32, g.frameTime ? time - g.frameTime : 16);
+      g.frameTime = time;
+      if (g.moved && edge > 0 && g.clientY >= rect.top - 32 && g.clientY <= rect.bottom + 32) {
+        const speed = g.clientX < rect.left + edge ? -Math.min(1, (rect.left + edge - g.clientX) / edge)
+          : g.clientX > rect.right - edge ? Math.min(1, (g.clientX - rect.right + edge) / edge) : 0;
+        const before = rail.scrollLeft;
+        rail.scrollLeft += speed * elapsed * .8;
+        if (before !== rail.scrollLeft) { lastTouch = Date.now(); updateTarget(); }
+      }
+      g.frame = requestAnimationFrame(autoScroll);
     }
     shell.addEventListener('pointerdown', e => {
       if (e.button !== 0 || e.isPrimary === false || e.target.closest('.lp-pad') !== pad) return;
       cancelAppDrag?.(); appClickBlockedUntil = 0;
+      cancelAnimationFrame(appScrollFrame);
       lastTouch = Date.now();
-      drag = { x: e.clientX, y: e.clientY, pointer: e.pointerId, touch: e.pointerType === 'touch', active: false, moved: false, target: null };
+      drag = { x: e.clientX, y: e.clientY, clientX: e.clientX, clientY: e.clientY, scroll: rail.scrollLeft, pageScroll: window.scrollY, lastTime: performance.now(), velocity: 0, pan: null, pointer: e.pointerId, touch: e.pointerType !== 'mouse', active: false, moved: false, target: null };
       cancelAppDrag = () => finish();
-      if (drag.touch) drag.timer = setTimeout(activate, 450);
-      else pad.setPointerCapture?.(drag.pointer);
+      drag.timer = setTimeout(activate, 450);
+      pad.setPointerCapture?.(drag.pointer);
     });
     shell.addEventListener('pointermove', e => {
       if (!drag || drag.pointer !== e.pointerId) return;
       const distance = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
+      const now = performance.now(), elapsed = Math.max(1, now - drag.lastTime);
+      drag.velocity = (drag.clientX - e.clientX) / elapsed;
+      drag.lastTime = now;
+      drag.clientX = e.clientX; drag.clientY = e.clientY;
       if (distance > 8) drag.moved = true;
       if (!drag.active) {
-        if (drag.touch && drag.moved) return finish(); // A swipe keeps scrolling the page.
-        if (!drag.touch && distance > 6) activate();
+        if (drag.moved) {
+          clearTimeout(drag.timer);
+          drag.pan ||= drag.touch && Math.abs(e.clientY - drag.y) > Math.abs(e.clientX - drag.x) ? 'y' : 'x';
+          e.preventDefault(); lastTouch = Date.now();
+          if (drag.pan === 'x') rail.scrollLeft = drag.scroll - (e.clientX - drag.x);
+          else window.scrollTo({top: drag.pageScroll - (e.clientY - drag.y), behavior: 'instant'});
+        }
+        return;
       }
       if (!drag?.active) return;
       e.preventDefault(); lastTouch = Date.now();
-      shell.style.setProperty('--lp-drag-x', (e.clientX - drag.x) + 'px');
-      shell.style.setProperty('--lp-drag-y', (e.clientY - drag.y) + 'px');
-      const underPointer = document.elementsFromPoint ? document.elementsFromPoint(e.clientX, e.clientY) : [document.elementFromPoint(e.clientX, e.clientY)];
-      const hit = underPointer.map(n => n?.closest('.lp-app-shell')).find(n => n && n !== shell && n.parentElement === shell.parentElement);
-      clearTarget();
-      drag.target = hit && hit !== shell && hit.parentElement === shell.parentElement ? hit.dataset.appId : null;
-      if (drag.target) hit.classList.add('lp-drop-target');
+      drag.preview.style.transform = `translate(${e.clientX - drag.x}px, ${e.clientY - drag.y}px)`;
+      updateTarget();
     });
-    // Decide before the first touchmove whether this is a held drag or a page swipe.
+    // Card panning is handled above, so a long hold cannot later become a native pan.
     shell.addEventListener('touchmove', e => { if (drag?.active) e.preventDefault(); }, {passive: false});
-    shell.addEventListener('pointerup', () => finish(true));
-    shell.addEventListener('pointercancel', () => finish());
-    shell.addEventListener('lostpointercapture', () => finish());
-    shell.addEventListener('pointerleave', () => { if (drag && !drag.active) finish(); });
+    shell.addEventListener('pointerup', e => { if (drag?.pointer === e.pointerId) finish(true); });
+    shell.addEventListener('pointercancel', e => { if (drag?.pointer === e.pointerId) finish(); });
+    shell.addEventListener('lostpointercapture', e => { if (drag?.pointer === e.pointerId) finish(); });
+    shell.addEventListener('pointerleave', () => { if (drag && !drag.active && !pad.hasPointerCapture?.(drag.pointer)) finish(); });
     shell.addEventListener('dragstart', e => e.preventDefault());
     pad.addEventListener('contextmenu', e => {
       e.preventDefault();
@@ -790,10 +891,15 @@
   }, true);
   $('.lp-apps').addEventListener('selectstart', e => e.preventDefault());
   $('.lp-apps').addEventListener('contextmenu', e => e.preventDefault());
+  guardScrollClicks($('.lp-apps'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) cancelAppDrag?.(); });
   window.addEventListener('blur', () => cancelAppDrag?.());
   window.addEventListener('pagehide', () => cancelAppDrag?.());
-  features=window.createLaunchpadFeatures({root,api,device,devices:()=>state.devices,statusFor:id=>transient.get(id),current,save,render,toast,icons,icon,guardScrollClicks,native,callbacks,nextId:()=>String(++sequence),state,showView,isDemo:()=>demo,touch:()=>lastTouch=Date.now()});
-  render(); renderSaver(); restoreMedia(); atmosphere = window.createAtmosphere(root, () => state); screenPolicy(); tick(); poll(); setInterval(tick, 1000); setInterval(poll, 12000);
+  fileHub=window.createLaunchpadFileHub?.({api,state,save,power,devices:()=>state.devices,native,callbacks,nextId:()=>String(++sequence),isDemo:()=>demo});
+  features=window.createLaunchpadFeatures({root,api,fileHub,device,devices:()=>state.devices,statusFor:id=>transient.get(id),current,save,render,toast,icons,icon,guardScrollClicks,native,callbacks,nextId:()=>String(++sequence),state,showView,isDemo:()=>demo,touch:()=>lastTouch=Date.now()});
+  runningApps=window.createLaunchpadRunningApps?.({root,api,device,power,isSleeping:()=>sleeping||suspended,devices:()=>state.devices,isDemo:()=>demo,state,save,icon,icons,toast,showView,touch:()=>lastTouch=Date.now(),selectDevice:id=>{const index=state.devices.findIndex(d=>d.id===id);if(index<0)return;state.selected=index;save();render();poll(true);}});
+  render(); renderSaver(); restoreMedia(); atmosphere = window.createAtmosphere(root, () => state); screenPolicy(); tick(); poll(); setInterval(tick, 1000);
+  statusTask = power.schedule(12000, () => poll());
+  if (suspended) { statusTask.pause(); fileHub?.suspend(); atmosphere?.suspend?.(); }
   if (state.autoDiscover && state.autoConnect && native) setTimeout(() => scanComputers(false), 1200);
 })();

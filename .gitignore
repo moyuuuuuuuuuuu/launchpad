@@ -25,3 +25,7 @@ launch-history.json
 *.dmg
 *.exe
 *.zip
+
+# Local build snapshots, caches and generated release staging
+work/
+desktop/dist-*/

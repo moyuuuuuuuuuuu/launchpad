@@ -1,4 +1,26 @@
+import groovy.json.JsonSlurper
+import java.security.KeyStore
+import java.security.MessageDigest
+
 plugins { id 'com.android.application' }
+
+// Never fall back to a newly generated per-machine debug key: that breaks upgrades.
+def upgradeBaseline = new JsonSlurper().parse(rootProject.file('upgrade-baseline.json'))
+if (project.hasProperty('launchpadTestPackage')) {
+    throw new GradleException('独立测试包已停用：请保持原包名和签名，以便覆盖升级并保留配置。')
+}
+def signingFile = file(System.getenv('LAUNCHPAD_ANDROID_KEYSTORE') ?: new File(System.getProperty('user.home'), '.config/launchpad-build/signing/launchpad.keystore').absolutePath)
+def signingStorePassword = System.getenv('LAUNCHPAD_ANDROID_STORE_PASSWORD') ?: 'android'
+def signingKeyPassword = System.getenv('LAUNCHPAD_ANDROID_KEY_PASSWORD') ?: 'android'
+if (!signingFile.isFile()) {
+    throw new GradleException('缺少原版 Android 签名密钥。请通过 LAUNCHPAD_ANDROID_KEYSTORE 指向保留的密钥；不会自动生成新密钥，以免导致无法覆盖升级。')
+}
+def signingStore = KeyStore.getInstance(signingFile, signingStorePassword.toCharArray())
+def signingCertificate = signingStore.getCertificate(upgradeBaseline.keyAlias)
+def certificateSha256 = signingCertificate == null ? '' : MessageDigest.getInstance('SHA-256').digest(signingCertificate.encoded).encodeHex().toString()
+if (certificateSha256 != upgradeBaseline.certificateSha256) {
+    throw new GradleException('Android 签名与现有应用不一致，已停止打包，避免要求用户卸载旧应用。')
+}
 android {
     namespace 'com.moyuu.launchpad'
     compileSdk 35
@@ -6,20 +28,28 @@ android {
         applicationId 'com.moyuu.launchpad'
         minSdk 26
         targetSdk 35
-        versionCode 9
-        versionName '0.4.3'
+        versionCode 13
+        versionName '0.4.6-beta.1'
         manifestPlaceholders = [launchpadAppLabel: '启动台']
     }
     sourceSets { main { assets.srcDirs = ['../../web'] } }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs {
+        upgrade {
+            storeFile signingFile
+            storePassword signingStorePassword
+            keyAlias upgradeBaseline.keyAlias
+            keyPassword signingKeyPassword
+        }
+    }
     buildTypes {
         debug {
-            if (project.hasProperty('launchpadTestPackage')) {
-                applicationIdSuffix '.test'
-                manifestPlaceholders = [launchpadAppLabel: '启动台测试版']
-            }
+            signingConfig signingConfigs.upgrade
         }
-        release { minifyEnabled false }
+        release { debuggable false; minifyEnabled false; signingConfig signingConfigs.upgrade }
     }
+}
+if (android.defaultConfig.applicationId != upgradeBaseline.applicationId || android.defaultConfig.versionCode < upgradeBaseline.minimumVersionCode) {
+    throw new GradleException('Android 包名或版本号不符合覆盖升级基线，已停止打包。')
 }

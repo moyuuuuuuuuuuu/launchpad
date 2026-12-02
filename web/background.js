@@ -1,8 +1,9 @@
 window.createAtmosphere=function(root,getState){
 const $=s=>root.querySelector(s);let state=getState(),backgroundDirty=true,ink='222,225,240';
 const canvas=$('.lp-particles'),ctx=canvas.getContext('2d');
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let w=0,h=0,frame,lastFrame=0,sceneTime=4800,previousTime=0;
+const motionMedia=matchMedia('(prefers-reduced-motion: reduce)');
+let reduced=motionMedia.matches;
+let w=0,h=0,frame,timer,suspended=false,sceneTime=4800,previousTime=0;
 let seed=2837;
 function random(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646}
 const points=Array.from({length:100},()=>({x:random(),y:random(),r:random()*.85+.35,phase:random()*6.28,speed:.2+random()*.3}));
@@ -11,7 +12,7 @@ const ro=new ResizeObserver(()=>{
   w=root.clientWidth;h=root.clientHeight;
   const scale=Math.min(window.devicePixelRatio||1,1.5);
   canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
-  ctx.setTransform(scale,0,0,scale,0,0);backgroundDirty=true;
+  ctx.setTransform(scale,0,0,scale,0,0);invalidate();
 });ro.observe(root);
 function dot(x,y,r,alpha){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='rgba('+ink+','+alpha+')';ctx.fill()}
 function dust(t,count=36,alpha=1){
@@ -116,12 +117,11 @@ function orbit(t){
   ctx.restore();dust(t,25,.5);
 }
 function draw(t){
+  frame=undefined;
   state=getState();
   if(!root.isConnected){cancelAnimationFrame(frame);ro.disconnect();return}
-  frame=requestAnimationFrame(draw);
-  if(t-lastFrame<40)return;
-  const dt=previousTime?Math.min(t-previousTime,100):0;previousTime=t;lastFrame=t;
-  if(!state.particles||!$('.lp-sleep').hidden||document.hidden||!w)return;
+  if(suspended||!state.particles||!$('.lp-sleep').hidden||document.hidden||!w)return;
+  const dt=previousTime?Math.min(t-previousTime,100):0;previousTime=t;
   ink=root.dataset.theme==='light'?'52,58,79':'222,225,240';
   const animated=state.motion&&!reduced;
   if(!animated&&!backgroundDirty)return;
@@ -135,8 +135,16 @@ function draw(t){
   else if(state.background==='ripple')ripples(sceneTime);
   else dust(sceneTime);
   backgroundDirty=false;
+  // Limit actual callbacks as well as canvas paints on high-refresh displays.
+  if(animated)timer=setTimeout(()=>{timer=undefined;frame=requestAnimationFrame(draw)},40);
 }
-frame=requestAnimationFrame(draw);
-
-return{invalidate(){backgroundDirty=true}};
+function stop(){clearTimeout(timer);cancelAnimationFrame(frame);timer=frame=undefined;previousTime=0}
+function invalidate(){
+  stop();backgroundDirty=true;state=getState();
+  if(!suspended&&state.particles&&$('.lp-sleep').hidden&&!document.hidden)frame=requestAnimationFrame(draw);
+}
+motionMedia.addEventListener('change',()=>{reduced=motionMedia.matches;invalidate()});
+document.addEventListener('visibilitychange',invalidate);
+invalidate();
+return{invalidate,suspend(){suspended=true;stop()},resume(){suspended=false;invalidate()}};
 };

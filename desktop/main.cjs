@@ -21,7 +21,7 @@ function trusted(event) { if (!window || event.sender !== window.webContents || 
 function snapshot() {
   const login = loginSettings();
   const running = !!agent?.server.listening;
-  return { keepAvailable:desktopSettings.keepAvailable !== false, keepingAwake:servicePower.active, version: app.getVersion(), running, error: serverError || launchError, discoveryError: agent?.discoveryError || '', lockAvailable, addresses: addresses(), port, pairCode: running ? agent.pairCode : '', pairExpiry: running ? agent.pairExpiry : 0, name:agent?.info().name || os.hostname(), os: process.platform, autoStart: login.openAtLogin, packaged: app.isPackaged, devices: agent?.listDevices() || [], accessibility: process.platform === 'darwin' ? systemPreferences.isTrustedAccessibilityClient(false) : true };
+  return { keepAvailable:desktopSettings.keepAvailable !== false, keepingAwake:servicePower.active, version: app.getVersion(), running, error: serverError || launchError, discoveryError: agent?.discoveryError || '', lockAvailable, addresses: addresses(), port, pairCode: running ? agent.pairCode : '', pairExpiry: running ? agent.pairExpiry : 0, name:agent?.info().name || os.hostname(), os: process.platform, autoStart: login.openAtLogin, packaged: app.isPackaged, devices: agent?.listDevices() || [], fileTargets:agent?.fileMesh.targets()||[], fileJobs:agent?.fileMesh.list()||[], accessibility: process.platform === 'darwin' ? systemPreferences.isTrustedAccessibilityClient(false) : true };
 }
 async function startServer() {
   if (agent?.server.listening) return;
@@ -74,7 +74,7 @@ else {
   app.on('window-all-closed', () => {});
   app.on('before-quit', () => { quitting = true; servicePower.update(false); agent?.server.close(); });
 }
-ipcMain.handle('desktop:state', event => { trusted(event); return snapshot(); });
+ipcMain.handle('desktop:state', async event => { trusted(event); await agent?.fileMesh.refreshTargets(); return snapshot(); });
 ipcMain.handle('desktop:renew', event => { trusted(event); agent?.renewPairing(); return snapshot(); });
 ipcMain.handle('desktop:retry', async event => { trusted(event); await startServer(); updateTray(); return snapshot(); });
 ipcMain.handle('desktop:revoke', async (event, id) => { trusted(event); await agent?.revokeDevice(String(id)); return snapshot(); });
@@ -87,13 +87,21 @@ ipcMain.handle('desktop:keepAvailable', async (event, value) => { trusted(event)
 
 ipcMain.handle('desktop:rename', async (event,name) => { trusted(event); if (!agent) throw new Error('请先启动控制服务'); await agent.rename(name); return snapshot(); });
 
-ipcMain.handle('desktop:shareFiles', async event => {
+ipcMain.handle('desktop:shareFiles', async(event,remaining=10) => {
   trusted(event); if(!agent)throw new Error('请先启动服务');
-  const selected = await dialog.showOpenDialog(window, {title:'发送文件给已配对平板',properties:['openFile','multiSelections'],message:'每个文件最多 20 MB，选择后已配对平板可在“文件传输”中下载。待发送副本保留 24 小时。'});
+  const selected = await dialog.showOpenDialog(window, {title:'选择要发送的文件',properties:['openFile','multiSelections'],message:'单文件支持至 8 GB。下一步选择一个或多个已绑定设备，发送副本保留 24 小时。'});
   if(selected.canceled)return {cancelled:true};
+  if(!Number.isInteger(remaining)||remaining<1||remaining>10||selected.filePaths.length>remaining)throw new Error('本次最多还能选择 '+Math.max(0,Number(remaining)||0)+' 个文件');
   return {files:await agent.transfers.share(selected.filePaths)};
 });
 ipcMain.handle('desktop:openReceived', async event => {
   trusted(event);if(!agent)throw new Error('请先启动服务');
   await fs.mkdir(agent.transfers.receiveDir,{recursive:true});const error=await shell.openPath(agent.transfers.receiveDir);if(error)throw new Error(error);
 });
+
+ipcMain.handle('desktop:sendFiles',async(event,fileIds,targetIds,requestId)=>{trusted(event);if(!agent)throw new Error('请先启动服务');return agent.fileMesh.send(fileIds,targetIds,undefined,requestId);});
+ipcMain.handle('desktop:fileJob',async(event,id,action)=>{trusted(event);if(!agent||!['cancel','retry'].includes(action))throw new Error('操作无效');return agent.fileMesh.update(id,action);});
+
+ipcMain.handle('desktop:shareDropped',async(event,paths)=>{trusted(event);if(!agent)throw new Error('请先启动服务');if(!Array.isArray(paths)||paths.length>10||paths.some(p=>typeof p!=='string'||!path.isAbsolute(p)))throw new Error('请拖入 1–10 个普通文件');return {files:await agent.transfers.share(paths)};});
+
+ipcMain.handle('desktop:discardPrepared',async(event,id)=>{trusted(event);if(!agent||typeof id!=='string'||!/^[a-f0-9]{24}$/.test(id))throw new Error('文件编号无效');if(agent.fileMesh.fileInUse(id))return {kept:true};return agent.transfers.remove('desktop',id);});

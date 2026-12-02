@@ -66,6 +66,7 @@ w.fetch = async (url, opts = {}) => {
       id: url.includes("127.0.0.2") ? "host-win" : "host-mac",
       name: "Mac",
       version: "0.4.0",
+      actions: ['lock', 'shutdown'],
       audio: { available: true, volume: 30 },
       metrics: {},
     };
@@ -87,6 +88,7 @@ w.fetch = async (url, opts = {}) => {
   return { ok: true, json: async () => data };
 };
 const nativePolicies = [];
+const saverPowerEvents = [];
 if (process.argv.includes('--native')) w.LaunchpadNative = {
   loadState: () => w.localStorage.getItem('launchpad-state'),
   saveState: value => w.localStorage.setItem('launchpad-state', value),
@@ -103,13 +105,28 @@ if (process.argv.includes('--native')) w.LaunchpadNative = {
 };
 for (const file of [
   "preferences.js",
+  "power-policy.js",
   "connection.js",
   "volume-sync.js",
   "scene-runner.js",
+  "transfer-core.js",
+  "transfer-shelf.js",
+  "file-hub.js",
+  "file-ui.js",
   "features.js",
+  "running-apps.js",
   "app.js",
-])
+]) {
   w.eval(fs.readFileSync(base + file, "utf8"));
+  if (file === 'power-policy.js') {
+    const createPower = w.createLaunchpadPowerPolicy;
+    w.createLaunchpadPowerPolicy = (...args) => {
+      const power = createPower(...args), setSaver = power.setScreensaver;
+      power.setScreensaver = active => { saverPowerEvents.push(active); setSaver(active); };
+      return power;
+    };
+  }
+}
 const $ = (s) => w.document.querySelector(s),
   all = (s) => [...w.document.querySelectorAll(s)],
   clickText = (s, t) => {
@@ -124,6 +141,22 @@ const wait = () => new Promise((r) => setImmediate(r));
   assert.ok($(".sf-home"));
   assert.equal($('#lp-dark').dataset.background, 'meteor', 'legacy backgrounds migrate to the Figma presets');
   assert.equal($('#lp-dark').dataset.surface, 'frosted', 'legacy materials migrate without dropping other preferences');
+  const shutdownRequests = () => calls.filter(c => new URL(c.url).pathname === '/api/action' && JSON.parse(c.opts.body).action === 'shutdown');
+  $('[aria-label="关机"]').click();
+  assert.equal($('.sf-overlay').hidden, false);
+  assert.match($('#sf-title').textContent, /Mac/);
+  assert.equal(shutdownRequests().length, 0, 'opening shutdown confirmation cannot execute the operation');
+  all('.sf-shutdown-actions button').find(b => b.textContent === '取消').click();
+  assert.equal(shutdownRequests().length, 0, 'cancelling shutdown cannot execute the operation');
+  $('[aria-label="关机"]').click();
+  $('.sf-shutdown-confirm').click();
+  assert.equal($('.sf-overlay').hidden, true, 'once confirmed, the prompt closes instead of offering a misleading cancellation of an already sent request');
+  $('.sf-shutdown-confirm').click();
+  await wait(); await wait();
+  assert.equal(shutdownRequests().length, 1, 'repeated confirmation cannot send duplicate shutdown requests');
+  assert.deepEqual(JSON.parse(shutdownRequests()[0].opts.body), {action:'shutdown',value:true});
+  assert.equal(new URL(shutdownRequests()[0].url).hostname, '127.0.0.1');
+  assert.equal($('.sf-overlay').hidden, true);
   assert.equal(all(".lp-app-shell").length, 2);
   $('[data-open="app"]').click();
   await wait();
@@ -143,6 +176,14 @@ const wait = () => new Promise((r) => setImmediate(r));
   );
   assert.equal($(".lp-app-shell").dataset.appId, "b");
   const launchCount = () => calls.filter(c => new URL(c.url).pathname === '/api/launch').length;
+  for (const name of ['previous', 'playPause', 'next']) {
+    const button = $(`[data-media-action="${name}"]`);
+    assert.equal(button.disabled, false);
+    button.click(); await wait();
+    const request = calls.filter(c => new URL(c.url).pathname === '/api/action').at(-1);
+    assert.equal(JSON.parse(request.opts.body).action, name, 'media keys send the matching system action');
+    assert.equal(new URL(request.url).hostname, '127.0.0.1', 'media keys control the selected computer');
+  }
   const appOrder = () => all('.lp-app-shell').map(n => n.dataset.appId);
   const pointer = (target, type, x, y, touch = false) => {
     const event = new w.MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0});
@@ -174,11 +215,25 @@ const wait = () => new Promise((r) => setImmediate(r));
   let source = $('.lp-app-shell .lp-pad');
   w.document.elementFromPoint = () => $('.lp-app-shell[data-app-id="d"]');
   const launchesBeforeDrag = launchCount();
+  const orderBeforeMouseSwipe = appOrder();
+  pointer(source, 'pointerdown', 180, 20);
+  pointer(source, 'pointermove', 20, 20);
+  await new Promise(r => setTimeout(r, 480));
+  assert.notEqual($('#lp-dark').dataset.sorting, 'true', 'moving before the hold threshold cannot turn into a delayed drag');
+  pointer(source, 'pointerup', 20, 20);
+  source.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, detail: 1}));
+  assert.deepEqual(appOrder(), orderBeforeMouseSwipe, 'mouse swipes browse without sorting');
+  assert.equal($('.lp-apps').scrollLeft, 160, 'mouse swipes scroll the app rail');
+  assert.equal(launchCount(), launchesBeforeDrag, 'mouse swipe release cannot launch an app');
   pointer(source, 'pointerdown', 20, 20);
+  await new Promise(r => setTimeout(r, 480));
+  assert.ok($('.lp-app-drag-layer'), 'held cards lift above the clipped scroll viewport');
   pointer(source, 'pointermove', 180, 20);
   pointer(source, 'pointerup', 180, 20);
   $('.lp-app-shell .lp-pad').dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, detail: 1}));
-  assert.deepEqual(appOrder(), ['a','c','d','b'], 'dragging immediately reorders apps');
+  assert.deepEqual(appOrder(), ['a','c','d','b'], 'holding then dragging reorders apps');
+  assert.equal($('.lp-app-drag-layer'), null, 'releasing removes the lifted card');
+  assert.equal($('.lp-apps').scrollLeft, 160, 'sorting preserves the horizontal scroll position');
   assert.deepEqual(JSON.parse(w.localStorage.getItem('launchpad-state')).devices[0].apps.map(a => a.id), appOrder());
   assert.equal(launchCount(), launchesBeforeDrag, 'releasing a drag never launches an app');
   source = $('.lp-app-shell .lp-pad');
@@ -189,7 +244,15 @@ const wait = () => new Promise((r) => setImmediate(r));
   source.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, detail: 1}));
   assert.deepEqual(appOrder(), orderBeforeSwipe, 'touch swipes scroll without reordering');
   assert.equal(launchCount(), launchesBeforeDrag, 'a swipe cannot launch an app');
+  pointer(source, 'pointerdown', 180, 20, true);
+  pointer(source, 'pointermove', 20, 20, true);
+  await new Promise(r => setTimeout(r, 480));
+  pointer(source, 'pointerup', 20, 20, true);
+  source.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, detail: 1}));
+  assert.deepEqual(appOrder(), orderBeforeSwipe, 'horizontal touch swipes never become a long-press sort');
+  assert.equal(launchCount(), launchesBeforeDrag, 'horizontal swipes cannot launch an app');
   pointer(source, 'pointerdown', 20, 20);
+  await new Promise(r => setTimeout(r, 480));
   pointer(source, 'pointermove', 180, 20);
   source.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
   pointer(source, 'pointerup', 180, 20);
@@ -199,11 +262,15 @@ const wait = () => new Promise((r) => setImmediate(r));
   pointer(source, 'pointermove', 180, 20, true);
   pointer(source, 'pointercancel', 180, 20, true);
   assert.deepEqual(appOrder(), orderBeforeSwipe, 'cancelled held drags preserve app order');
+  assert.equal($('.lp-app-drag-layer'), null, 'cancelled drags remove their preview');
   pointer(source, 'pointerdown', 20, 20, true);
   await new Promise(r => setTimeout(r, 480));
   const touchMove = new w.Event('touchmove', {bubbles: true, cancelable: true});
   source.dispatchEvent(touchMove);
   assert.equal(touchMove.defaultPrevented, true, 'held drags suppress page scrolling');
+  const retargetedMove = new w.Event('touchmove', {bubbles: true, cancelable: true});
+  $('.lp-apps').dispatchEvent(retargetedMove);
+  assert.equal(retargetedMove.defaultPrevented, true, 'held drags also block scrolling when the browser retargets touch events to the rail');
   pointer(source, 'pointermove', 180, 20, true);
   pointer(source, 'pointerup', 180, 20, true);
   assert.deepEqual(appOrder(), ['c','d','a','b'], 'touch holds reorder apps');
@@ -232,11 +299,13 @@ const wait = () => new Promise((r) => setImmediate(r));
   $('.lp-device[data-device="host-mac"]').click(); await wait();
   source = $('.lp-app-shell .lp-pad');
   assert.equal(source.getAttribute('aria-disabled'), 'true');
+  assert.ok(all('[data-media-action]').every(button => button.disabled), 'all media keys are disabled while offline');
   const launchesBeforeOffline = launchCount();
   source.click(); await wait();
   assert.equal(launchCount(), launchesBeforeOffline, 'offline apps cannot launch');
   w.document.elementFromPoint = () => $('.lp-app-shell[data-app-id="b"]');
   pointer(source, 'pointerdown', 20, 20);
+  await new Promise(r => setTimeout(r, 480));
   pointer(source, 'pointermove', 180, 20);
   pointer(source, 'pointerup', 180, 20);
   assert.deepEqual(appOrder(), ['d','a','b','c'], 'offline devices can still reorder local shortcuts');
@@ -334,12 +403,14 @@ const wait = () => new Promise((r) => setImmediate(r));
   $('.lp-dim').dispatchEvent(new w.Event('change'));
   assert.equal($('.lp-dim-value').textContent, '1%');
   $('.lp-sleepbutton').click();
+  assert.equal(saverPowerEvents.at(-1), true, 'entering the screensaver starts adaptive communication');
   if (w.LaunchpadNative) assert.equal(nativePolicies.at(-1).dim, .01);
   themeMedia.matches = true;
   themeMedia.changed();
   assert.equal($('#lp-dark').dataset.theme, 'dark', 'sleep preserves entry theme');
   assert.equal($('.lp-sleep').hidden, false);
   $('.lp-sleep').click();
+  assert.equal(saverPowerEvents.at(-1), false, 'waking restores foreground communication');
   if (w.LaunchpadNative) assert.equal(nativePolicies.at(-1).dim, -1);
   assert.equal($('#lp-dark').dataset.theme, 'light', 'wake resolves current theme');
   $('.lp-sleepbutton').click();

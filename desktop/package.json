@@ -1,7 +1,7 @@
 {
   "name": "launchpad-companion",
   "productName": "启动台控制端",
-  "version": "0.4.3",
+  "version": "0.4.6-beta.1",
   "license": "Apache-2.0",
   "description": "启动台电脑控制端",
   "author": "Launchpad",
@@ -78,7 +78,8 @@
           "_launchpad._tcp."
         ]
       },
-      "icon": "icon.png"
+      "icon": "icon.png",
+      "sign": "./sign-mac.cjs"
     },
     "win": {
       "target": "nsis",

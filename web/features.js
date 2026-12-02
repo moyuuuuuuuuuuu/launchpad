@@ -137,6 +137,7 @@ window.createLaunchpadFeatures = function (context) {
   tools.setAttribute("aria-label", "快捷操作");
   for (const [name, ico, action] of [
     ["唤醒屏幕", "sun", () => single("wake")],
+    ["关机", "power", () => openShutdown()],
     ["声音设备", "audio-lines", () => openTool("audio")],
     ["麦克风静音", "mic-off", () => toggleMic()],
     ["文字剪贴板", "clipboard", () => openTool("clipboard")],
@@ -823,6 +824,37 @@ window.createLaunchpadFeatures = function (context) {
     if (focusBefore?.isConnected) focusBefore.focus({ preventScroll: true });
     dialogTarget = null;
   }
+  const shutdownPending = new Set();
+  function openShutdown() {
+    const target = device();
+    if (!target || (!isDemo() && !current().online)) return toast("请先连接电脑", "info");
+    if (isDemo()) return toast("演示模式不会关闭真实电脑", "info");
+    if (!statusFor(target.id)?.actions?.includes("shutdown"))
+      return toast("关机需要将这台电脑的控制端更新到 0.4.5", "info");
+    if (shutdownPending.has(target.id)) return toast("关机请求正在发送，请查看电脑状态", "info");
+    const body = modal("关闭「" + target.name + "」？", "shutdown");
+    dialogTarget = target;
+    body.append(el("p", "lp-note", "请先保存工作。关机后启动台将无法连接这台电脑；未保存的文件可能需要在电脑上处理。"));
+    const error = el("p", "lp-error");
+    error.setAttribute("role", "alert");
+    const actions = el("div", "sf-row sf-shutdown-actions");
+    const cancel = button("取消", closeDialog);
+    const confirm = button("确认关机", async () => {
+      if (shutdownPending.has(target.id)) return;
+      if (!statusFor(target.id)?.online) { error.textContent = "电脑已离线，请查看电脑状态"; return; }
+      shutdownPending.add(target.id); confirm.disabled = true; error.textContent = "";
+      closeDialog();
+      toast("正在请求关闭「" + target.name + "」", "info");
+      try {
+        await api("action", "POST", {action: "shutdown", value: true}, target);
+        toast("已请求关闭「" + target.name + "」，请在电脑上处理未保存的文件", "info");
+      } catch (failure) {
+        toast(/无法连接|超时/.test(failure.message)
+          ? "未收到「" + target.name + "」的关机确认，请查看电脑状态；启动台不会自动重试。" : failure.message, "error");
+      } finally { shutdownPending.delete(target.id); }
+    }, "lp-localbutton sf-shutdown-confirm");
+    actions.append(cancel, confirm); body.append(error, actions); icons();
+  }
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) closeDialog();
   });
@@ -1234,7 +1266,7 @@ window.createLaunchpadFeatures = function (context) {
       mode,
     );
     dialogTarget = d;
-    body.append(el("p", "lp-note", d.name + " · 操作固定发送给这台电脑"));
+    if (mode !== "files") body.append(el("p", "lp-note", d.name + " · 操作固定发送给这台电脑"));
     if (mode === "audio") return audioPanel(body, d);
     if (mode === "clipboard") return clipboardPanel(body, d);
     if (mode === "files") return filesPanel(body, d);
@@ -1451,212 +1483,8 @@ window.createLaunchpadFeatures = function (context) {
       .join("");
   }
   function filesPanel(body, d) {
-    const picker = input("", "file");
-    picker.accept = "*/*";
-    const status = el("p", "lp-note"),
-      progress = el("progress", "sf-progress");
-    progress.max = 100;
-    progress.value = 0;
-    progress.hidden = true;
-    const list = el("div", "sf-file-list"),
-      cancel = button("取消传输", () => {
-        cancelled = true;
-      });
-    cancel.hidden = true;
-    let cancelled = false,
-      uploadId = null;
-    function busy(value) {
-      operationBusy = value;
-      picker.disabled = value;
-      cancel.hidden = !value;
-      progress.hidden = !value;
-      list.querySelectorAll("button").forEach((b) => (b.disabled = value));
-    }
-    async function refresh() {
-      list.replaceChildren();
-      try {
-        const data = isDemo()
-          ? { files: [] }
-          : await api("files", "GET", undefined, d);
-        if (dialogMode !== "files" || dialogTarget?.id !== d.id) return;
-        for (const file of data.files) {
-          const row = el("div", "sf-file-row"),
-            copy = el("div");
-          copy.append(
-            el("p", "", file.name),
-            el(
-              "small",
-              "",
-              bytes(file.size) +
-                " · " +
-                (file.direction === "outgoing"
-                  ? "电脑 → 本机"
-                  : "已发送到电脑"),
-            ),
-          );
-          row.append(copy);
-          if (file.direction === "outgoing") {
-            const download = button("保存到本机", () => receive(file)),
-              remove = button(
-                "移除",
-                async () => {
-                  try {
-                    await api("files/" + file.id, "DELETE", undefined, d);
-                    refresh();
-                  } catch (error) {
-                    toast(error.message, "error");
-                  }
-                },
-                "lp-textbutton",
-              );
-            row.append(download, remove);
-          }
-          list.append(row);
-        }
-        if (!data.files.length)
-          list.append(
-            el("p", "lp-note", "暂无文件。电脑发送的文件会显示在这里。"),
-          );
-      } catch (error) {
-        status.textContent = error.message;
-      }
-    }
-    async function receive(file) {
-      if (operationBusy) return;
-      cancelled = false;
-      busy(true);
-      try {
-        status.textContent = "正在下载 " + file.name;
-        if (
-          !Number.isSafeInteger(file.size) ||
-          file.size < 0 ||
-          file.size > 20 * 1048576 ||
-          !/^[a-f0-9]{64}$/.test(file.sha256)
-        )
-          throw new Error("文件信息无效或超过 20 MB");
-        const bytes = new Uint8Array(file.size);
-        let offset = 0;
-        while (offset < file.size) {
-          if (cancelled) throw new Error("已取消传输");
-          const chunk = await api(
-              "files/" + file.id + "/chunk?offset=" + offset,
-              "GET",
-              undefined,
-              d,
-            ),
-            raw = atob(chunk.data);
-          if (
-            !raw.length ||
-            chunk.offset !== offset + raw.length ||
-            chunk.offset > file.size
-          )
-            throw new Error("下载分片无效");
-          for (let i = 0; i < raw.length; i++)
-            bytes[offset + i] = raw.charCodeAt(i);
-          offset = chunk.offset;
-          progress.value = (offset / file.size) * 100;
-        }
-        if ((await sha(bytes)) !== file.sha256)
-          throw new Error("文件校验失败，请重新下载");
-        if (cancelled) throw new Error("已取消传输");
-        status.textContent = "校验通过，请选择保存位置";
-        if (native)
-          await nativeCall("saveFile", [file.name, encode(bytes)], 300000);
-        else {
-          const url = URL.createObjectURL(new Blob([bytes])),
-            link = el("a");
-          link.href = url;
-          link.download = file.name;
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 60000);
-        }
-        status.textContent = "已保存 " + file.name;
-      } catch (error) {
-        status.textContent = error.message;
-        toast(error.message, "error");
-      } finally {
-        busy(false);
-      }
-    }
-    picker.addEventListener("change", async () => {
-      const file = picker.files?.[0];
-      if (!file) return;
-      if (file.size > 20 * 1048576) {
-        toast("每个文件最多 20 MB", "warning");
-        picker.value = "";
-        return;
-      }
-      if (operationBusy) return;
-      cancelled = false;
-      busy(true);
-      uploadId = null;
-      try {
-        if (isDemo()) throw new Error("演示模式不发送真实文件");
-        status.textContent = "正在校验 " + file.name;
-        const bytes = new Uint8Array(await file.arrayBuffer()),
-          hash = await sha(bytes);
-        const created = await api(
-          "files",
-          "POST",
-          { name: file.name, size: file.size },
-          d,
-        );
-        uploadId = created.id;
-        status.textContent = "正在发送 " + file.name;
-        let offset = 0;
-        while (offset < file.size) {
-          if (cancelled) throw new Error("已取消传输");
-          const next = bytes.subarray(
-            offset,
-            Math.min(offset + 49152, file.size),
-          );
-          const response = await api(
-            "files/" + uploadId + "/chunk",
-            "POST",
-            { offset, data: encode(next) },
-            d,
-          );
-          if (response.offset !== offset + next.length)
-            throw new Error("电脑返回的传输进度不一致");
-          offset = response.offset;
-          progress.value = file.size ? (offset / file.size) * 100 : 100;
-        }
-        if (cancelled) throw new Error("已取消传输");
-        const result = await api(
-          "files/" + uploadId + "/finish",
-          "POST",
-          { sha256: hash },
-          d,
-        );
-        uploadId = null;
-        status.textContent = result.warning || "发送完成 · 已通过 SHA-256 校验";
-        await refresh();
-      } catch (error) {
-        if (uploadId)
-          await api("files/" + uploadId, "DELETE", undefined, d).catch(
-            () => {},
-          );
-        status.textContent = error.message;
-        toast(error.message, "error");
-      } finally {
-        busy(false);
-        picker.value = "";
-      }
-    });
-    body.append(
-      field("发送本机文件到电脑", picker),
-      el(
-        "p",
-        "lp-note",
-        "每个文件最多 20 MB，接收文件保存在电脑“下载 / 启动台传输”。从电脑发送：在电脑控制端点击“发送文件给平板”。",
-      ),
-      progress,
-      status,
-      cancel,
-      list,
-      button("刷新文件列表", refresh),
-    );
-    refresh();
+    if (context.fileHub && window.mountLaunchpadFiles) return window.mountLaunchpadFiles(body,d,{hub:context.fileHub,devices,isDemo,toast});
+    body.append(el("p","lp-note","请更新启动台后使用文件传输。"));
   }
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && gesture) void finishGesture(gesture, "cancel");
@@ -1690,7 +1518,7 @@ window.createLaunchpadFeatures = function (context) {
     hidePage,
     back,
     get busy() {
-      return runner.busy || operationBusy || !overlay.hidden;
+      return runner.busy || operationBusy || context.fileHub?.busy || !overlay.hidden;
     },
   };
 };

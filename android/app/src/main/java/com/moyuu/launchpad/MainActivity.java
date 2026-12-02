@@ -58,9 +58,12 @@ public class MainActivity extends Activity {
     private String pendingSaveId, pendingSaveData;
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private ComputerDiscovery discovery;
+    private TransferShelf transferShelf;
+    private java.io.File pendingShelfFile;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        try { transferShelf=new TransferShelf(getFilesDir()); } catch(Exception error) { throw new IllegalStateException(error); }
         web = new WebView(this);
         discovery = new ComputerDiscovery(this, this::callback);
         web.setBackgroundColor(Color.rgb(12, 12, 14));
@@ -121,11 +124,12 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == SAVE_TRANSFER && pendingSaveId != null) {
-            final String id = pendingSaveId, encoded = pendingSaveData; pendingSaveId = null; pendingSaveData = null;
+            final String id = pendingSaveId, encoded = pendingSaveData; final java.io.File savedShelf=pendingShelfFile; pendingShelfFile=null; pendingSaveId = null; pendingSaveData = null;
             final Uri destination = resultCode == RESULT_OK && data != null ? data.getData() : null;
             if (destination == null) { callback(id,null,"已取消保存"); return; }
             io.execute(() -> { try (OutputStream output = getContentResolver().openOutputStream(destination,"wt")) {
                 if (output == null) throw new Exception("无法打开保存位置");
+                if(savedShelf!=null){try(InputStream input=new java.io.FileInputStream(savedShelf)){byte[] chunk=new byte[512*1024];int count;while((count=input.read(chunk))!=-1)output.write(chunk,0,count);}callback(id,"{\"ok\":true}",null);return;}
                 byte[] bytes = Base64.decode(encoded,Base64.NO_WRAP);
                 if (bytes.length > 20*1024*1024) throw new Exception("文件超过 20 MB");
                 output.write(bytes); callback(id,"{\"ok\":true}",null);
@@ -153,8 +157,8 @@ public class MainActivity extends Activity {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowManager.LayoutParams params = getWindow().getAttributes(); params.screenBrightness = brightness; getWindow().setAttributes(params);
     }
-    @Override protected void onResume() { super.onResume(); foreground=true; if (web != null) { web.onResume(); fullscreen(); applyScreen(); } }
-    @Override protected void onPause() { foreground=false; if(web!=null)web.evaluateJavascript("window.launchpadSuspend && window.launchpadSuspend()",null); super.onPause(); if (discovery != null) discovery.stop(); if (web != null) web.onPause(); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
+    @Override protected void onResume() { super.onResume(); foreground=true; if (web != null) { web.onResume(); web.evaluateJavascript("window.launchpadResume && window.launchpadResume()",null); fullscreen(); applyScreen(); } }
+    @Override protected void onPause() { foreground=false; if(web!=null)web.evaluateJavascript("window.launchpadSuspend && window.launchpadSuspend()",null); if(transferShelf!=null)io.execute(()->transferShelf.purgeIncomplete()); super.onPause(); if (discovery != null) discovery.stop(); if (web != null) web.onPause(); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused) fullscreen(); }
     @Override public void onConfigurationChanged(Configuration configuration) { super.onConfigurationChanged(configuration); }
     @Override public void onBackPressed() { web.evaluateJavascript("window.launchpadBack && window.launchpadBack()", null); }
@@ -172,6 +176,21 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> { if (!isFinishing() && web != null) web.evaluateJavascript(script, null); });
     }
     public class NativeBridge {
+        @JavascriptInterface public void shelf(String id,String op,String json) {
+            io.execute(()->{try {
+                JSONObject input=new JSONObject(json);
+                if(op.equals("export")){
+                    final java.io.File source=transferShelf.exportFile(input.getString("id"));final String name=transferShelf.name(input.getString("id"));
+                    runOnUiThread(()->{if(pendingSaveId!=null){callback(id,null,"请先完成上一个保存操作");return;}pendingSaveId=id;pendingShelfFile=source;
+                        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/octet-stream");intent.putExtra(Intent.EXTRA_TITLE,name);
+                        try{startActivityForResult(intent,SAVE_TRANSFER);}catch(Exception e){pendingSaveId=null;pendingShelfFile=null;callback(id,null,e.getMessage());}
+                    });return;
+                }
+                if((op.equals("begin")||op.equals("append")||op.equals("finish"))&&!foreground)throw new Exception("启动台进入后台，未完成分片已清理");
+                callback(id,transferShelf.execute(op,input),null);
+            }catch(Exception e){callback(id,null,e.getMessage());}});
+        }
+
         @JavascriptInterface public void readLocalClipboard(String id) { runOnUiThread(() -> { try {
             ClipboardManager manager = (ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
             CharSequence text = manager.hasPrimaryClip() && manager.getPrimaryClip().getItemCount()>0 ? manager.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this) : "";
@@ -233,7 +252,10 @@ public class MainActivity extends Activity {
                     if (!(ip.isSiteLocalAddress() || ip.isLoopbackAddress() || ip.isLinkLocalAddress())) throw new Exception("当前版本仅连接局域网内的电脑");
                     if (!(method.equals("GET") || method.equals("POST") || method.equals("DELETE"))) throw new Exception("请求方法无效");
                     connection = (HttpURLConnection)url.openConnection(); connection.setInstanceFollowRedirects(false);
-                    connection.setConnectTimeout(6000); connection.setReadTimeout(url.getPath().equals("/api/execute") ? 30000 : 20000); connection.setRequestMethod(method);
+                    boolean fileCheck=url.getPath().endsWith("/finish")||url.getPath().endsWith("/prefix")||(url.getPath().equals("/api/files")&&method.equals("POST"));
+                    if(url.getPath().equals("/api/file-mesh/relay")&&!body.isEmpty()){String operation=new JSONObject(body).optString("op");fileCheck=operation.equals("begin")||operation.equals("finish");}
+                    boolean fileProbe=url.getPath().equals("/api/info")&&url.getQuery()!=null&&url.getQuery().startsWith("challenge=");
+                    connection.setConnectTimeout(fileProbe?1500:6000); connection.setReadTimeout(fileProbe?2000:fileCheck?300000:url.getPath().equals("/api/execute")?30000:20000); connection.setRequestMethod(method);
                     connection.setRequestProperty("Accept", "application/json");
                     if (!token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
                     if (!body.isEmpty()) { connection.setDoOutput(true); connection.setRequestProperty("Content-Type", "application/json"); try (var out = connection.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); } }

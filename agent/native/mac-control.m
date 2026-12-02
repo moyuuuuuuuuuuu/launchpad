@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #import "audio-mac.h"
 #import "switcher-mac.h"
+#import "tasks-mac.h"
 
 static void json(id value) {
     NSData *data = [NSJSONSerialization dataWithJSONObject:value options:0 error:nil];
@@ -12,6 +13,10 @@ static void json(id value) {
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         NSString *command = argc > 1 ? @(argv[1]) : @"";
+        if ([command isEqualToString:@"task-list"]) { json(@{@"protocol": @1, @"apps": taskSnapshot()}); return 0; }
+        if (([command isEqualToString:@"task-activate"] || [command isEqualToString:@"task-minimize"] || [command isEqualToString:@"task-quit"]) && argc == 5) {
+            json(taskControl(command, @(argv[2]), @(argv[3]), @(argv[4]))); return 0;
+        }
         if ([command isEqualToString:@"switcher"]) return switchWorker();
         if ([command isEqualToString:@"audio-devices"]) { json(audioSnapshot());return 0; }
         if ([command isEqualToString:@"audio-select"] && argc==4) { if(!selectAudio([@(argv[2]) isEqualToString:@"input"],@(argv[3]))){fputs("无法切换音频设备，请确认设备仍已连接\n",stderr);return 2;}json(audioSnapshot());return 0; }

@@ -22,6 +22,7 @@ function ps(script) {
 }
 
 export const system = { os: platform === 'darwin' ? 'mac' : platform === 'win32' ? 'windows' : 'linux', name: os.hostname() };
+export { listRunningApps, controlRunningApp, runningAppsSupported } from './running-platform.mjs';
 let cpuSample, cpuValue = null, sampledAt = 0;
 export async function getMetrics() {
   const now = Date.now();
@@ -140,7 +141,13 @@ export async function getAudio() {
   return { volume: 0, muted: false, available: false };
 }
 
-export const actions = ['lock', 'screenshot', 'desktop', 'mute', 'volume', 'playPause', 'next', 'previous'];
+export const actions = ['lock', 'shutdown', 'screenshot', 'desktop', 'mute', 'volume', 'playPause', 'next', 'previous'];
+export function shutdownSystemCommand(osName, confirmed) {
+  if (confirmed !== true) throw new Error('请先确认关闭这台电脑');
+  if (osName === 'darwin') return ['/usr/bin/osascript', ['-e', 'tell application "System Events" to shut down']];
+  if (osName === 'win32') return ['shutdown.exe', ['/s', '/t', '0']];
+  throw new Error('当前系统不支持关机');
+}
 export function macSystemCommand(action) {
   if (action === 'desktop') return ['/usr/bin/open', ['-a', '/System/Applications/Mission Control.app', '--args', '1']];
   if (action === 'screenshot') return ['/usr/bin/open', ['-a', '/System/Applications/Utilities/Screenshot.app']];
@@ -148,6 +155,7 @@ export function macSystemCommand(action) {
 }
 export async function performAction(action, value) {
   if (!actions.includes(action)) throw new Error('不支持的操作');
+  if (action === 'shutdown') return run(...shutdownSystemCommand(platform, value));
   if (action === 'volume' && (!Number.isInteger(value) || value < 0 || value > 100)) throw new Error('音量必须是 0–100 的整数');
   if (action === 'mute' && typeof value !== 'boolean') throw new Error('静音值必须为布尔值');
   if (platform === 'darwin') {
