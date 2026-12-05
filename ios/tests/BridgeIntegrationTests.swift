@@ -21,7 +21,7 @@ final class BridgeIntegrationTests: XCTestCase {
         let web = try await loadedWebView()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let controller = try XCTUnwrap(scene.windows.first(where: { $0.isKeyWindow })?.rootViewController)
-        _ = try await web.evaluateJavaScript("document.querySelector('.lp-theme').value='system'; LaunchpadNative.setTheme('dark')")
+        _ = try await web.evaluateJavaScript("document.querySelector('.lp-theme').value='system'; LaunchpadNative.setTheme('dark'); true")
         for _ in 0..<30 {
             if controller.overrideUserInterfaceStyle == .unspecified { break }
             try await Task.sleep(nanoseconds: 100_000_000)
