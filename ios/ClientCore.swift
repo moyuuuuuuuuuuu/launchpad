@@ -8,6 +8,12 @@ enum ClientPage {
         guard let source = source, let index = index, source.isFileURL, index.isFileURL else { return false }
         return source.standardizedFileURL.resolvingSymlinksInPath() == index.standardizedFileURL.resolvingSymlinksInPath()
     }
+    static func trustedMessage(frame: URL?, current: URL?, index: URL?) -> Bool {
+        guard trusted(current, index: index) else { return false }
+        // WKFrameInfo.request.url can be absent for script-evaluation callbacks.
+        // The controller separately requires its own WebView and its main frame.
+        return frame == nil || trusted(frame, index: index)
+    }
 }
 
 // Shared, native-only operations. This file also type-checks against the macOS SDK.

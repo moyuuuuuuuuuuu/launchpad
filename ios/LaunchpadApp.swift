@@ -109,7 +109,8 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
         web?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('launchpad-native-error',{detail:\(Self.arguments([message]))[0]}));", completionHandler: nil)
     }
     func receive(_ message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, ClientPage.trusted(message.frameInfo.request.url, index: indexURL) else {
+        guard message.frameInfo.isMainFrame, message.webView === web,
+              ClientPage.trustedMessage(frame: message.frameInfo.request.url, current: web?.url, index: indexURL) else {
             #if DEBUG
             if integrationTesting { NSLog("Launchpad ignored native message origin: %@", message.frameInfo.request.url?.path ?? "missing URL") }
             #endif
