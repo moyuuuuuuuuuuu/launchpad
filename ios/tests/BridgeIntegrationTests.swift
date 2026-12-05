@@ -27,7 +27,7 @@ final class BridgeIntegrationTests: XCTestCase {
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         XCTAssertEqual(controller.overrideUserInterfaceStyle, .unspecified, "System theme must keep following OS appearance changes")
-        _ = try await web.evaluateJavaScript("document.querySelector('.lp-theme').value='dark'; LaunchpadNative.setTheme('dark')")
+        _ = try await web.evaluateJavaScript("document.querySelector('.lp-theme').value='dark'; LaunchpadNative.setTheme('dark'); true")
         let result = try await web.callAsyncJavaScript("""
         const original = NativeTransport.resolve;
         const pending = new Map(); let seq = 0;
