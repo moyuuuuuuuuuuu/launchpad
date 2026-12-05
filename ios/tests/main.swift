@@ -21,6 +21,16 @@ for address in ["https://example.com/api/info", "http://8.8.8.8/api/info", "http
 }
 passed("LAN request boundaries")
 
+let pageRoot = directory.appendingPathComponent("pages")
+try FileManager.default.createDirectory(at: pageRoot, withIntermediateDirectories: true)
+let page = pageRoot.appendingPathComponent("index.html"), alias = pageRoot.appendingPathComponent("linked.html")
+try Data("test".utf8).write(to: page)
+try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: page)
+try check(ClientPage.trusted(alias, index: page), "canonical bundle resource alias")
+try check(!ClientPage.trusted(URL(string: "https://example.com/index.html"), index: page), "remote page cannot invoke native bridge")
+try check(!ClientPage.trusted(pageRoot.appendingPathComponent("other.html"), index: page), "other local page cannot invoke native bridge")
+passed("canonical local page identity")
+
 let bytes = Data((0..<(1024 * 1024 + 17)).map { UInt8($0 % 251) })
 let hash = digest(bytes)
 let record = try shelf.execute("begin", ["name": "跨设备文件.bin", "size": bytes.count, "sha256": hash], ticket: shelf.ticket)

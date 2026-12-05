@@ -3,6 +3,13 @@ import Network
 import CryptoKit
 import Security
 
+enum ClientPage {
+    static func trusted(_ source: URL?, index: URL?) -> Bool {
+        guard let source = source, let index = index, source.isFileURL, index.isFileURL else { return false }
+        return source.standardizedFileURL.resolvingSymlinksInPath() == index.standardizedFileURL.resolvingSymlinksInPath()
+    }
+}
+
 // Shared, native-only operations. This file also type-checks against the macOS SDK.
 enum LAN {
     static func privateIPv4(_ host: String) -> Bool {

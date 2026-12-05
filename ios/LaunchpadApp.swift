@@ -109,8 +109,13 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
         web?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('launchpad-native-error',{detail:\(Self.arguments([message]))[0]}));", completionHandler: nil)
     }
     func receive(_ message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let source = message.frameInfo.request.url?.standardizedFileURL,
-              source == indexURL, let data = message.body as? [String:Any], let operation = data["op"] as? String else { return }
+        guard message.frameInfo.isMainFrame, ClientPage.trusted(message.frameInfo.request.url, index: indexURL) else {
+            #if DEBUG
+            if integrationTesting { NSLog("Launchpad ignored native message origin: %@", message.frameInfo.request.url?.path ?? "missing URL") }
+            #endif
+            return
+        }
+        guard let data = message.body as? [String:Any], let operation = data["op"] as? String else { return }
         let id = data["id"] as? String ?? ""
         guard id.count <= 100 else { return }
         switch operation {
@@ -210,7 +215,7 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
         if !foreground { webView.evaluateJavaScript("window.launchpadSuspend?.()", completionHandler: nil) }
     }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = navigationAction.request.url?.standardizedFileURL, url == indexURL else { decisionHandler(.cancel); return }
+        guard ClientPage.trusted(navigationAction.request.url, index: indexURL) else { decisionHandler(.cancel); return }
         decisionHandler(.allow)
     }
     private func exportDirectory() throws -> URL {
