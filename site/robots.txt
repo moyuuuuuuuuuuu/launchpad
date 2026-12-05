@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://moyuuuuuuuuuuu.github.io/launchpad/sitemap.xml

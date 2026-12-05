@@ -2,7 +2,7 @@
 
 把闲置 Android 平板变成电脑控制台：点开应用、切换窗口、控制声音，让一连串操作变成一次点击。支持 Windows / macOS，平板界面离线可用。
 
-[下载 0.4.6 Beta](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.1) · [更新说明](RELEASE-0.4.6-beta.1.md) · [使用指南](docs/USAGE.md)
+[官网与下载](https://moyuuuuuuuuuuu.github.io/launchpad/) · [下载 0.4.6 Beta](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.1) · [更新说明](RELEASE-0.4.6-beta.1.md) · [使用指南](docs/USAGE.md)
 
 ![启动台深色首页：应用卡片、系统操作、媒体与音量控制](docs/images/home-dark.jpg)
 
