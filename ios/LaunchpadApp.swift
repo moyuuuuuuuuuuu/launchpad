@@ -37,6 +37,13 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
     private var directions: UIInterfaceOrientationMask = .all
     private var direction = "auto"
     private var pendingExport: (id: String, directory: URL)?
+    private let integrationTesting: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["LAUNCHPAD_UI_TESTING"] == "1"
+        #else
+        return false
+        #endif
+    }()
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { directions }
@@ -45,7 +52,9 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
         super.viewDidLoad()
         view.backgroundColor = UIColor(red: 0.035, green: 0.04, blue: 0.05, alpha: 1)
         do {
-            let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            let support: URL
+            if integrationTesting { support = FileManager.default.temporaryDirectory.appendingPathComponent("launchpad-integration-" + UUID().uuidString, isDirectory: true) }
+            else { support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) }
             shelf = try TransferShelf(root: support.appendingPathComponent("transfer-shelf", isDirectory: true))
             mediaStore = try LocalMediaStore(root: support.appendingPathComponent("local-media", isDirectory: true))
         } catch { showError("无法打开本机文件存储：" + error.localizedDescription); return }
@@ -59,7 +68,8 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
         configuration.mediaTypesRequiringUserActionForPlayback = []
         proxy.owner = self; configuration.userContentController.add(proxy, name: "launchpad")
         let deviceName = UIDevice.current.userInterfaceIdiom == .pad ? "iPad 启动台" : "iPhone 启动台"
-        let injected = "window.__launchpadInitialState = \(Self.arguments([ClientState.load()]))[0];\nwindow.__launchpadDeviceName = \(Self.arguments([deviceName]))[0];\n"
+        let initialState = integrationTesting ? "{\"autoDiscover\":false,\"autoConnect\":false,\"motion\":false,\"idle\":0}" : ClientState.load()
+        let injected = "window.__launchpadInitialState = \(Self.arguments([initialState]))[0];\nwindow.__launchpadDeviceName = \(Self.arguments([deviceName]))[0];\nwindow.__launchpadIntegrationTesting = \(integrationTesting);\n"
         configuration.userContentController.addUserScript(WKUserScript(source: injected + bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: configuration); web.translatesAutoresizingMaskIntoConstraints = false
         web.navigationDelegate = self; web.uiDelegate = self; web.isOpaque = false
@@ -86,7 +96,14 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
     private func reply(_ id: String, value: [String:Any]? = nil, error: String? = nil, local: Bool = false) {
         let args: [Any] = [id, value.map { $0 as Any } ?? NSNull(), error.map { $0 as Any } ?? NSNull()]
         let target = local ? "window.IOSLocal" : "window.NativeTransport"
-        web?.evaluateJavaScript("\(target)?.resolve(...\(Self.arguments(args)));", completionHandler: nil)
+        let script = "\(target)?.resolve(...\(Self.arguments(args)));"
+        #if DEBUG
+        web?.evaluateJavaScript(script) { _, error in
+            if let error = error { NSLog("Launchpad native callback %@: %@", id, error.localizedDescription) }
+        }
+        #else
+        web?.evaluateJavaScript(script, completionHandler: nil)
+        #endif
     }
     private func notice(_ message: String) {
         web?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('launchpad-native-error',{detail:\(Self.arguments([message]))[0]}));", completionHandler: nil)
@@ -98,6 +115,7 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
         guard id.count <= 100 else { return }
         switch operation {
         case "save":
+            if integrationTesting { return }
             if let value = data["value"] as? String { do { try ClientState.save(value) } catch { notice(error.localizedDescription) } }
         case "request":
             guard !id.isEmpty, let method = data["method"] as? String, let address = data["address"] as? String else { return }

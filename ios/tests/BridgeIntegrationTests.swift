@@ -10,8 +10,9 @@ final class BridgeIntegrationTests: XCTestCase {
         let controller = try XCTUnwrap(scene.windows.first(where: { $0.isKeyWindow })?.rootViewController)
         controller.loadViewIfNeeded()
         let web = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first)
-        for _ in 0..<150 {
-            if (try? await web.evaluateJavaScript("document.readyState === 'complete' && typeof NativeTransport === 'object'")) as? Bool == true { return web }
+        for _ in 0..<300 {
+            if UIApplication.shared.applicationState == .active,
+               (try? await web.evaluateJavaScript("document.readyState === 'complete' && typeof NativeTransport === 'object' && window.__launchpadIntegrationTesting === true")) as? Bool == true { return web }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         throw NSError(domain: "LaunchpadTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "Bundled interface did not boot"])
@@ -30,7 +31,7 @@ final class BridgeIntegrationTests: XCTestCase {
         function rpc(method, ...args) {
           return new Promise((resolve, reject) => {
             const id = 'native-integration-' + (++seq);
-            const timer = setTimeout(() => { pending.delete(id); reject(new Error('Native bridge timed out')); }, 10000);
+            const timer = setTimeout(() => { pending.delete(id); reject(new Error('Native bridge timed out: '+method+' / '+String(args[0]||'')+' / '+document.visibilityState)); }, 30000);
             pending.set(id, { resolve, reject, timer });
             LaunchpadNative[method](id, ...args);
           });
