@@ -67,12 +67,25 @@ final class BridgeIntegrationTests: XCTestCase {
         let web = try await loadedWebView()
         _ = try await web.evaluateJavaScript("document.querySelector('.lp-enterdemo')?.click()")
         try await Task.sleep(nanoseconds: 300_000_000)
-        let metrics = try await web.evaluateJavaScript("({overflow:document.documentElement.scrollWidth>innerWidth+1, apps:document.querySelectorAll('.lp-app-shell').length, scenes:!!document.querySelector('.sf-home'), controls:document.querySelectorAll('[data-media-action]').length})")
+        let metrics = try await web.evaluateJavaScript("""
+        (() => {
+          const row = document.querySelector('.lp-devicerow'), bounds = row.getBoundingClientRect();
+          const contained = [...row.children].filter(e => e.getBoundingClientRect().height > 0).every(e => {
+            const r = e.getBoundingClientRect(); return r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1;
+          });
+          return {overflow:document.documentElement.scrollWidth>innerWidth+1,
+            apps:document.querySelectorAll('.lp-app-shell').length, scenes:!!document.querySelector('.sf-home'),
+            controls:document.querySelectorAll('[data-media-action]').length, deviceRowContained:contained,
+            headingClear:document.querySelector('.lp-app-sectiontitle').getBoundingClientRect().top >= bounds.bottom};
+        })()
+        """)
         let report = try XCTUnwrap(metrics as? [String:Any])
         XCTAssertEqual(report["overflow"] as? Bool, false)
         XCTAssertGreaterThan(report["apps"] as? Int ?? 0, 0)
         XCTAssertEqual(report["scenes"] as? Bool, true)
         XCTAssertEqual(report["controls"] as? Int, 3)
+        XCTAssertEqual(report["deviceRowContained"] as? Bool, true)
+        XCTAssertEqual(report["headingClear"] as? Bool, true)
         let image = try await web.takeSnapshot(configuration: nil)
         let attachment = XCTAttachment(image: image)
         attachment.name = UIDevice.current.userInterfaceIdiom == .pad ? "iPad interface" : "iPhone interface"

@@ -89,7 +89,7 @@ body.light { background: #f5f6fa; }
 #lp-dark .lp-tools { flex: 0 0 34px; margin: 0 0 0 auto; padding: 0; gap: 0; }
 #lp-dark[data-view] .lp-top > .lp-tools .lp-iconbtn { width: 34px; height: 34px; min-height: 34px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--panel); }
 #lp-dark .lp-tools svg { width: 15px; height: 15px; }
-#lp-dark[data-view] .lp-devicerow { display: flex; align-items: center; height: 48px; margin: 0; padding: 0 34px; gap: 10px; border-bottom: 1px solid var(--card-border); }
+#lp-dark[data-view] .lp-devicerow { display: flex; flex-wrap: nowrap; flex-shrink: 0; align-items: center; height: 48px; margin: 0; padding: 0 34px; gap: 10px; border-bottom: 1px solid var(--card-border); }
 #lp-dark:not([data-view="home"]) .lp-devicerow { display: none; }
 #lp-dark .lp-devices-label { flex: 0 0 auto; font-size: var(--lp-font-body); color: var(--lp-sub); }
 #lp-dark[data-view] .lp-devices { display: flex; flex: 1; flex-wrap: nowrap; align-items: center; gap: 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
