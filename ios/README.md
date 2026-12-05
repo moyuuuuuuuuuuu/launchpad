@@ -1,37 +1,65 @@
-# 启动台 iPhone / iPad 工程（0.3.1）
+# 启动台 iPhone / iPad 开发版（0.4.6，Build 13）
 
-这是原生 iOS 工程源码，最低 iOS / iPadOS 16，支持 iPhone 与 iPad。它复用 `../web/` 界面，电脑端继续使用 0.3.0。
+面向 iOS / iPadOS 16 及以上的通用原生工程，同时支持 iPhone 和 iPad。共享 `../web/` 的当前安卓界面及业务代码，电脑端使用 0.4.6 Beta 1。保留原有 `com.moyuu.launchpad.ios` 标识和 Keychain 服务，升级不主动清除配对与设置。
 
-当前工作机没有完整 Xcode、iPhoneOS SDK 或可用的 iOS 签名证书，所以尚未完成 iOS 构建、真机安装或完整运行验证。本目录不是可直接安装的 IPA。
+## 功能对齐
 
-## 个人自用安装
+| 功能 | iPhone / iPad 实现 |
+| --- | --- |
+| 配对、电脑身份校验、多电脑管理 | Bonjour 发现、URLSession 局域网桥、CryptoKit P-256 校验、Keychain 保存配置；按 iPhone / iPad 标识配对设备 |
+| 应用、网站、文件夹、排序、运行中应用 | 使用安卓同一套界面和电脑 API，支持长按排序、滑动与键盘操作 |
+| 场景编排、跨电脑执行、暂停与重试 | 共享场景执行器；离开前台时暂停场景，取消未完成网络请求 |
+| 系统操作、媒体、音量、输入 / 输出切换、麦克风 | 使用与安卓一致的电脑端 API |
+| 双向文字剪贴板 | UIPasteboard 原生读写，只在主动点击时访问，每次最多 200 KB |
+| 多设备文件分发、续传、暂存与接收 | 共享分发器；电脑直传优先，无法直连时前台逐片中转；8 GB 协议上限、512 KB 分片和增量 SHA-256 |
+| 本机文件与导出 | 私有磁盘暂存、校验完成后保留、系统“文件”导出器；后台、取消及重启清理未完成分片 |
+| 自定义背景、屏保图片与视频 | 原生磁盘媒体存储，最大 64 MB，分片读写和校验；替换失败保留旧素材 |
+| 主题、背景动效、常亮、屏保亮度与方向 | 共享主题及省电策略；原生常亮、亮度恢复与方向请求；安全区域适配刘海、横屏和 Home 指示条 |
 
-1. 在 Mac 安装完整 Xcode，首次打开并完成其要求的组件安装。
-2. 打开 `Launchpad.xcodeproj`。保留同级的 `../web/` 文件夹，工程会把它作为离线界面资源打包。
-3. 在 Xcode 的账号设置中登录你自己的 Apple Account。账号和密码只在本机 Xcode 中输入。
-4. 选择 Launchpad target → Signing & Capabilities，勾选 Automatically manage signing，选择你的 Personal Team。
-5. 如提示 Bundle Identifier 冲突，改成自己的唯一名称，例如 `com.yourname.launchpad`。
-6. 用数据线连接 iPhone / iPad，按设备提示完成信任与开发者模式设置；在 Xcode 选择该设备并运行。
-7. 首次请求本地网络权限时允许启动台访问，电脑控制端与设备连接同一局域网，再选择电脑输入配对码。
+iOS 没有公开的“把自己最小化”API，首页返回操作不会强制退出应用，请使用系统 Home / 多任务手势。反向竖屏与旋转可能受到机型、方向锁定及系统规则限制；不绕过系统限制。屏保属于应用前台，维持安卓的空闲降频策略；真正进入后台会暂停传输并清理未完成缓存。WebM 等视频格式的播放能力取决于系统 WebKit，优先选用 MP4。
 
-个人账号安装需要按 Apple 的要求定期重新签名。之后加入 Apple Developer Program，可使用同一工程配置团队签名并上传 TestFlight，无需重写界面。
+## 本地构建
 
-## 已准备的原生功能
+安装并首次打开完整 Xcode，完成协议与需要的组件安装。无需付费开发者会员即可编译模拟器版本或未签名设备版本：
 
-- WKWebView 加载应用内置界面，主导航限制在应用资源目录。
-- URLSession 局域网 API 桥，只接受私有 IPv4 地址和规定请求方法，拒绝跳转到其他地址。
-- Keychain 保存本机配置和凭证，不同步到其他设备。
-- Network.framework 搜索 `_launchpad._tcp` 服务，建立短暂 TCP 连接以解析可达 IPv4 地址。
-- CryptoKit 校验电脑身份，兼容电脑控制端的 P-256 签名；不依赖本地页面是否提供 WebCrypto。
-- 前台常亮、屏保调暗、方向请求和后台亮度恢复。
-- 原生确认 / 改名对话框，以及与 Android 相同的搜索 loading 和顶部提示样式。
+```sh
+xcodebuild -project ios/Launchpad.xcodeproj -scheme Launchpad \
+  -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+  -derivedDataPath work/ios-device CODE_SIGNING_ALLOWED=NO build
+
+xcodebuild -project ios/Launchpad.xcodeproj -scheme Launchpad \
+  -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath work/ios-simulator CODE_SIGNING_ALLOWED=NO build
+```
+
+设备产物：`work/ios-device/Build/Products/Release-iphoneos/Launchpad.app`。模拟器产物：`work/ios-simulator/Build/Products/Debug-iphonesimulator/Launchpad.app`。**未签名设备构建不能直接安装到真机**，也不是可公开分发的 IPA。
+
+## 免费安装到自己的设备
+
+1. 打开 `ios/Launchpad.xcodeproj`，在 Xcode Settings → Apple Accounts 登录自己的 Apple 账号。
+2. 在 Launchpad target → Signing & Capabilities 启用 Automatically manage signing，选择自己的 Personal Team。
+3. 如标识冲突，使用自己的唯一 Bundle Identifier；之后保持同一个标识和 Team 以便升级。
+4. 连接 iPhone / iPad，完成设备提示的信任及开发者模式设置，在 Xcode 选择该设备并运行。
+5. 允许本地网络权限，与电脑控制端连接同一可信局域网并配对。
+
+个人免费账号由 Xcode 管理开发签名，无需单独购买证书。Apple 当前规定免费个人签名描述文件有效期为 7 天，过期需要重新构建安装；最多注册 3 台设备、每台最多安装 3 个此类 App。TestFlight / App Store 分发需要 Apple Developer Program 会员。账号密码、证书和描述文件不放入仓库。
+
+## 自动验证
+
+```sh
+bash ios/tests/run-core.sh
+npm ci --prefix tests/ui --ignore-scripts
+npm test --prefix tests/ui
+node --test agent/test/ios-media.test.mjs
+node ios/tests/run-simulators.mjs
+```
+
+原生核心测试覆盖地址限制、分片顺序、SHA-256、导出、空文件、进入后台后的旧请求、清理、重启和媒体安全替换。共享界面测试同时运行浏览器、Android 风格原生桥和真实 iOS JavaScript 桥适配器。模拟器测试会为 iPhone 和 iPad 新建专用测试设备，验证 WKWebView 真实消息回调、原生剪贴板、文件与媒体读写及界面宽度，并在完成后删除自己创建的测试设备。需要先在 Xcode 下载可用 iOS Simulator 运行时；测试目标最低 iOS 17，应用本身最低 iOS 16。
+
+`.github/workflows/ios.yml` 自动构建设备与模拟器版本，并运行两类设备的集成测试。Actions 产物 `launchpad-ios-builds` 为开发构建，`launchpad-ios-test-results` 包含测试结果与截图。不会上传证书、自动签名或发布到 TestFlight。
 
 ## 验证边界
 
-共享核心 `ClientCore.swift` 已用本机 macOS SDK 编译检查，P-256 身份校验和局域网地址校验通过。UIKit / WKWebView 外壳只做 Swift 语法检查，Info.plist 和 Xcode 工程结构已解析检查。
+编译、自动回归和模拟器通过不能代替真机验证。Bonjour 自动发现及本地网络授权、实际设备旋转和背光、相册 / iCloud 文件选择、系统“文件”导出、跨电脑长时间传输、完整 8 GB 实传仍需连接真实 iPhone / iPad 检查。安装与公开分发方式确定之前，官网不提供声称可直接安装的 iOS 下载按钮。
 
-本机使用 Network 框架的发现探测未返回电脑，不能据此确认 iOS 自动发现可用；后续需要用 iPhone / iPad 真机验证和排查。
-
-iOS SDK 编译、签名、Bonjour 实机发现、文件选择、本地媒体持久化、旋转、常亮和设备权限流程都尚未验证。请先在 Xcode 用真机验证后，再考虑 TestFlight 分发。
-
-参考：[Apple 开发者账号与个人设备测试](https://developer.apple.com/help/account/basics/about-your-developer-account/)、[Apple Developer Program](https://developer.apple.com/help/account/membership/programs-overview)、[本地网络权限](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)。
+参考：[Apple 个人账号与免费安装限制](https://developer.apple.com/help/account/basics/about-your-developer-account/)、[开发者会员与分发](https://developer.apple.com/help/account/membership/programs-overview/)、[本地网络权限](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)。

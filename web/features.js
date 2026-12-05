@@ -777,7 +777,7 @@ window.createLaunchpadFeatures = function (context) {
   function nativeCall(method, args = [], timeout = 120000) {
     return new Promise((resolve, reject) => {
       if (!native?.[method]) {
-        reject(new Error("请更新 Android 客户端后使用此功能"));
+        reject(new Error("请更新客户端后使用此功能"));
         return;
       }
       const id = "feature-" + nextId(),
@@ -1476,7 +1476,7 @@ window.createLaunchpadFeatures = function (context) {
   async function sha(bytes) {
     if (!crypto.subtle)
       throw new Error(
-        "当前环境不支持文件校验，请使用 Android 安装版或本机浏览器",
+        "当前环境不支持文件校验，请使用安装版或本机浏览器",
       );
     return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
       .map((x) => x.toString(16).padStart(2, "0"))

@@ -87,9 +87,10 @@ w.fetch = async (url, opts = {}) => {
     };
   return { ok: true, json: async () => data };
 };
+const nativeMode = process.argv.includes('--native') || process.argv.includes('--ios');
 const nativePolicies = [];
 const saverPowerEvents = [];
-if (process.argv.includes('--native')) w.LaunchpadNative = {
+if (nativeMode) w.LaunchpadNative = {
   loadState: () => w.localStorage.getItem('launchpad-state'),
   saveState: value => w.localStorage.setItem('launchpad-state', value),
   setTheme() {},
@@ -103,6 +104,23 @@ if (process.argv.includes('--native')) w.LaunchpadNative = {
     }
   },
 };
+
+if (process.argv.includes('--ios')) {
+  const adapter = w.LaunchpadNative;
+  w.__launchpadInitialState = adapter.loadState();
+  w.__launchpadDeviceName = 'iPad 启动台';
+  w.webkit = {messageHandlers:{launchpad:{postMessage: data => {
+    if (data.op === 'request') return adapter.request(data.id,data.method,data.address,data.token,data.body);
+    if (data.op === 'save') return adapter.saveState(data.value);
+    if (data.op === 'screen') return adapter.screenPolicy(data.awake,data.direction,data.dim);
+    if (data.op === 'shelf') return queueMicrotask(()=>w.NativeTransport.resolve(data.id, data.operation==='list'?{files:[]}:{ok:true}));
+    if (data.op === 'verify') return queueMicrotask(()=>w.IOSLocal.resolve(data.id,{valid:false}));
+    if (data.op === 'discover') return queueMicrotask(()=>w.NativeTransport.resolve(data.id,{computers:[]}));
+  }}}};
+  w.eval(fs.readFileSync(base + '../ios/IOSBridge.js','utf8'));
+  assert.equal(w.LaunchpadNative.platform,'ios');
+  assert.equal(w.LaunchpadNative.deviceName,'iPad 启动台');
+}
 for (const file of [
   "preferences.js",
   "power-policy.js",

@@ -71,6 +71,7 @@
     }, true);
   }
   guardScrollClicks($('.lp-devices'));
+  window.addEventListener('launchpad-native-error', event => { if (typeof event.detail === 'string') toast(event.detail, 'error'); });
   function toast(text, kind = 'success') {
     const notice = $('.lp-toast'); notice.dataset.kind = kind;
     $('.lp-toast-message').textContent = text;
@@ -299,7 +300,7 @@
     const code = $('.lp-code').value.trim(); if (!/^\d{6}$/.test(code)) { $('.lp-pairerror').textContent = '请输入六位数字配对码'; return; }
     pairingBusy = true; $('.lp-pairsubmit').disabled = true; $('.lp-pairsubmit').setAttribute('aria-busy','true'); $('.lp-pairsubmit').textContent = '正在配对…'; $('.lp-pairerror').textContent = '';
     try {
-      const result = await request(address, 'pair', '', 'POST', { code, name: 'Android 启动台' });
+      const result = await request(address, 'pair', '', 'POST', { code, name: native?.deviceName || (native ? 'Android 启动台' : '网页启动台') });
       if (demo) { state.devices = []; demo = false; transient.clear(); }
       const old = state.devices.find(d => d.id === result.id);
       const d = { computerName:result.name, publicKey: result.publicKey, id: result.id, name: $('.lp-pairname').value.trim() || result.name, os: result.os, address, token: result.token, deviceId: result.deviceId, apps: old?.apps || [] };

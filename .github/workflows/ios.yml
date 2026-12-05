@@ -1,0 +1,61 @@
+name: Build iPhone and iPad
+
+on:
+  push:
+    branches: [main, codex/ios-android-parity]
+    paths: ['ios/**', 'web/**', 'tests/ui/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', 'web/**', 'tests/ui/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Show SDKs
+        run: xcodebuild -version && xcodebuild -showsdks
+      - name: Test native file storage and lifecycle
+        run: bash ios/tests/run-core.sh
+      - name: Test shared interface and iOS bridge
+        run: |
+          npm ci --prefix tests/ui --ignore-scripts
+          npm test --prefix tests/ui
+          node --test agent/test/ios-media.test.mjs
+      - name: Build for iPhone and iPad Simulator
+        run: >-
+          xcodebuild -project ios/Launchpad.xcodeproj -scheme Launchpad
+          -configuration Debug -sdk iphonesimulator
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath work/ios-simulator CODE_SIGNING_ALLOWED=NO build
+      - name: Build unsigned device app
+        run: >-
+          xcodebuild -project ios/Launchpad.xcodeproj -scheme Launchpad
+          -configuration Release -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -derivedDataPath work/ios-device CODE_SIGNING_ALLOWED=NO build
+      - name: Test actual WKWebView bridges on iPhone and iPad
+        run: node ios/tests/run-simulators.mjs
+      - name: Package build products
+        run: |
+          mkdir -p work/ios-artifacts
+          ditto -c -k --keepParent work/ios-simulator/Build/Products/Debug-iphonesimulator/Launchpad.app work/ios-artifacts/Launchpad-simulator.zip
+          ditto -c -k --keepParent work/ios-device/Build/Products/Release-iphoneos/Launchpad.app work/ios-artifacts/Launchpad-device-unsigned.zip
+          printf '%s\n' 'Device build is unsigned. Sign with your own Personal Team in Xcode before installing. Simulator build requires no paid developer membership.' > work/ios-artifacts/INSTALL.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launchpad-ios-builds
+          path: work/ios-artifacts/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launchpad-ios-test-results
+          path: work/ios-test-results/
+          if-no-files-found: ignore

@@ -46,7 +46,7 @@ enum ClientState {
         return String(data:data,encoding:.utf8) ?? "{}"
     }
     static func save(_ value: String) throws {
-        guard let data = value.data(using:.utf8), data.count <= 300_000,
+        guard let data = value.data(using:.utf8), data.count <= 2_000_000,
               (try? JSONSerialization.jsonObject(with:data)) is [String:Any] else { throw ClientError.message("配置格式无效或过大") }
         let fields: [String:Any] = [kSecValueData as String:data, kSecAttrAccessible as String:kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
         var status = SecItemUpdate(query as CFDictionary, fields as CFDictionary)
@@ -60,7 +60,16 @@ enum ClientError: LocalizedError {
     var errorDescription: String? { if case .message(let value) = self { return value }; return nil }
 }
 
-final class LANTransport: NSObject, URLSessionTaskDelegate {
+final class LANTransport: NSObject, URLSessionDataDelegate {
+    private final class Pending {
+        var bytes = Data()
+        var response: HTTPURLResponse?
+        var failure: Error?
+        let done: (Result<[String:Any],Error>) -> Void
+        init(_ done: @escaping (Result<[String:Any],Error>) -> Void) { self.done = done }
+    }
+    private let lock = NSLock()
+    private var pending: [Int:Pending] = [:]
     private lazy var session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 16; configuration.timeoutIntervalForResource = 300
@@ -71,19 +80,46 @@ final class LANTransport: NSObject, URLSessionTaskDelegate {
         guard let url = LAN.apiURL(address), ["GET","POST","DELETE"].contains(method), body.utf8.count <= 800000, token.count <= 1024 else { done(.failure(ClientError.message("请使用有效的局域网电脑地址"))); return }
         var request = URLRequest(url:url); request.httpMethod = method
         let operation = (try? JSONSerialization.jsonObject(with:Data(body.utf8))) as? [String:Any]
+        if url.path == "/api/execute" { request.timeoutInterval = 30 }
+        if url.path == "/api/info" && url.query?.hasPrefix("challenge=") == true { request.timeoutInterval = 2 }
         if url.path.hasSuffix("/finish") || url.path.hasSuffix("/prefix") || (url.path == "/api/files" && method == "POST") || (url.path == "/api/file-mesh/relay" && ["begin","finish"].contains(operation?["op"] as? String ?? "")) { request.timeoutInterval = 300 }
         request.setValue("application/json",forHTTPHeaderField:"Accept")
         if !token.isEmpty { request.setValue("Bearer " + token,forHTTPHeaderField:"Authorization") }
         if !body.isEmpty { request.httpBody = Data(body.utf8); request.setValue("application/json",forHTTPHeaderField:"Content-Type") }
-        session.dataTask(with:request) { data,response,error in
-            if let error = error { done(.failure(ClientError.message("无法连接电脑，请检查局域网权限、Wi-Fi 和电脑控制端（\((error as NSError).code)）"))); return }
-            guard let data = data, data.count <= 4_000_000, let http = response as? HTTPURLResponse,
-                  let json = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else { done(.failure(ClientError.message("电脑响应格式异常，请检查控制端版本"))); return }
-            if !(200...299).contains(http.statusCode) { done(.failure(ClientError.message(json["error"] as? String ?? "电脑拒绝了操作"))); return }
-            done(.success(json))
-        }.resume()
+        let task = session.dataTask(with: request)
+        lock.lock(); pending[task.taskIdentifier] = Pending(done); lock.unlock()
+        task.resume()
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        lock.lock()
+        let item = pending[dataTask.taskIdentifier]
+        item?.response = response as? HTTPURLResponse
+        let oversized = response.expectedContentLength > 4_000_000
+        if oversized { item?.failure = ClientError.message("电脑响应过大") }
+        lock.unlock()
+        completionHandler(oversized ? .cancel : .allow)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        lock.lock()
+        guard let item = pending[dataTask.taskIdentifier] else { lock.unlock(); dataTask.cancel(); return }
+        if item.bytes.count + data.count > 4_000_000 {
+            item.failure = ClientError.message("电脑响应过大"); lock.unlock(); dataTask.cancel(); return
+        }
+        item.bytes.append(data); lock.unlock()
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock(); let item = pending.removeValue(forKey: task.taskIdentifier); lock.unlock()
+        guard let item = item else { return }
+        if let failure = item.failure { item.done(.failure(failure)); return }
+        if let error = error {
+            item.done(.failure(ClientError.message((error as NSError).code == NSURLErrorCancelled ? "操作已中止" : "无法连接电脑，请检查局域网权限、Wi-Fi 和电脑控制端（\((error as NSError).code)）"))); return
+        }
+        guard let http = item.response, let json = (try? JSONSerialization.jsonObject(with: item.bytes)) as? [String:Any] else { item.done(.failure(ClientError.message("电脑响应格式异常，请检查控制端版本"))); return }
+        guard (200...299).contains(http.statusCode) else { item.done(.failure(ClientError.message(json["error"] as? String ?? "电脑拒绝了操作"))); return }
+        item.done(.success(json))
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+    func cancelPending() { session.getAllTasks { tasks in tasks.forEach { $0.cancel() } } }
     func stop() { session.invalidateAndCancel() }
 }
 

@@ -20,7 +20,7 @@ window.createTransferShelf=function(nativeCall,native){
     }
     if(op==='finish'){if(f.offset!==f.size)throw new Error('暂存尚未完成');const hash=new C.Hash();let offset=0;while(offset<f.size){const c=await shelf('chunk',{id:f.id,offset});hash.update(C.decode(c.data));offset=c.offset;}const digest=hash.digest();if(digest!==x.sha256||(f.sha256&&f.sha256!==digest))throw new Error('暂存文件校验失败');f.sha256=digest;f.complete=true;await tx(['files'],'readwrite',t=>t.objectStore('files').put(f));return f;}
     if(op==='remove'){await tx(['files','chunks'],'readwrite',t=>{t.objectStore('files').delete(f.id);t.objectStore('chunks').delete(IDBKeyRange.bound([f.id,0],[f.id,Number.MAX_SAFE_INTEGER]));});return {ok:true};}
-    if(op==='export'){if(!f.complete)throw new Error('文件尚未完成校验');if(f.size>512*1024**2)throw new Error('浏览器导出暂限 512 MB，请使用 Android 安装版导出大文件；暂存与转发仍支持 8 GB');const parts=[];let offset=0;while(offset<f.size){const c=await shelf('chunk',{id:f.id,offset});parts.push(C.decode(c.data));offset=c.offset;}const url=URL.createObjectURL(new Blob(parts)),link=document.createElement('a');link.href=url;link.download=f.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);return {ok:true};}
+    if(op==='export'){if(!f.complete)throw new Error('文件尚未完成校验');if(f.size>512*1024**2)throw new Error('浏览器导出暂限 512 MB，请使用 Android 或 iOS 安装版导出大文件；暂存与转发仍支持 8 GB');const parts=[];let offset=0;while(offset<f.size){const c=await shelf('chunk',{id:f.id,offset});parts.push(C.decode(c.data));offset=c.offset;}const url=URL.createObjectURL(new Blob(parts)),link=document.createElement('a');link.href=url;link.download=f.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);return {ok:true};}
     throw new Error('不支持的暂存操作');
   }return shelf;
 };
