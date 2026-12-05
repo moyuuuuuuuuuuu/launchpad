@@ -171,7 +171,8 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
                 presentExport(url, id: id, directory: directory)
             } catch { reply(id, error: error.localizedDescription) }
         case "theme":
-            let light = data["theme"] as? String == "light"; overrideUserInterfaceStyle = light ? .light : .dark
+            let light = data["theme"] as? String == "light"
+            overrideUserInterfaceStyle = data["mode"] as? String == "system" ? .unspecified : (light ? .light : .dark)
             view.backgroundColor = light ? UIColor(red: 0.96, green: 0.965, blue: 0.98, alpha: 1) : UIColor(red: 0.035, green: 0.04, blue: 0.05, alpha: 1)
             web.backgroundColor = view.backgroundColor; web.scrollView.backgroundColor = view.backgroundColor
         case "screen":

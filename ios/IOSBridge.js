@@ -30,7 +30,7 @@
     saveState: value => { saved = value; send('save', { value }); },
     request: (id, method, address, token, body) => send('request', { id, method, address, token, body }),
     discover: id => send('discover', { id }),
-    setTheme: theme => send('theme', { theme }),
+    setTheme: theme => send('theme', { theme, mode: document.querySelector('.lp-theme')?.value || 'dark' }),
     screenPolicy: (awake, direction, dim) => send('screen', { awake, direction, dim }),
     readLocalClipboard: id => send('readLocalClipboard', { id }),
     writeLocalClipboard: (id, text) => send('writeLocalClipboard', { id, text }),

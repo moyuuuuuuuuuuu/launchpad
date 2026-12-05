@@ -19,6 +19,15 @@ final class BridgeIntegrationTests: XCTestCase {
     }
     func testNativeBridgeFilesClipboardAndMedia() async throws {
         let web = try await loadedWebView()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let controller = try XCTUnwrap(scene.windows.first(where: { $0.isKeyWindow })?.rootViewController)
+        _ = try await web.evaluateJavaScript("document.querySelector('.lp-theme').value='system'; LaunchpadNative.setTheme('dark')")
+        for _ in 0..<30 {
+            if controller.overrideUserInterfaceStyle == .unspecified { break }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertEqual(controller.overrideUserInterfaceStyle, .unspecified, "System theme must keep following OS appearance changes")
+        _ = try await web.evaluateJavaScript("document.querySelector('.lp-theme').value='dark'; LaunchpadNative.setTheme('dark')")
         let result = try await web.callAsyncJavaScript("""
         const original = NativeTransport.resolve;
         const pending = new Map(); let seq = 0;
