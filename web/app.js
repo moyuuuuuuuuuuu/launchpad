@@ -1117,6 +1117,7 @@
   try { workspaceModel=window.LaunchpadWorkspaceCore?.createStore(state, { persist: save }); }
   catch(error) { toast(error.message, 'error'); }
   workspaces=window.createLaunchpadWorkspaces?.({root,state,model:workspaceModel,api,device,localLicense,isDemo:()=>demo,toast,showPreferences:()=>showView('preferences'),media:workspaceMedia,
+    newFlow:()=>features?.newFlow(),runFlow:id=>features?.runFlow(id),editFlow:id=>features?.editFlow(id),openTemplates:()=>templates?.open(),
     ...(native && typeof native.shelf === 'function' ? { exportConfiguration:(name,value)=>fileHub.exportText(name,value) } : {}),
     isBusy:()=>sleeping||!!features?.busy||mediaBusy||!!templates?.busy||!!sceneJobs?.busy||!!systemSort?.busy||!!cancelAppDrag||!$('.lp-overlay').hidden,
     changed:async()=>{render();applyTheme();appearance();renderPreferences();renderSaver();await restoreMedia();save();poll(true);features?.refreshScenes();}});

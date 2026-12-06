@@ -17,7 +17,7 @@ async function setup({ pro = true, failAudio = false, persist } = {}) {
   const catalogs = { mac: [{ id: 'editor', name: '编辑器', kind: 'path', path: '/not-for-export' }, { id: 'browser', name: '浏览器', kind: 'path' },
     { id: 'folder', name: '项目', kind: 'folder' }, { id: 'docs', name: '文档', kind: 'website' }], win: [{ id: 'helper', name: '辅助应用', kind: 'aumid' }] };
   const audio = { outputs: [{ id: 'headphones', name: '耳机' }], inputs: [{ id: 'mic', name: '麦克风' }], microphone: { available: true } };
-  const calls = [], notices = [];
+  const calls = [], notices = [];let openedScenes=0;
   const api = async (endpoint, method, payload, host) => {
     calls.push({ endpoint, method, payload, host: host.id });
     await hook?.(endpoint,method,payload,host);
@@ -32,7 +32,7 @@ async function setup({ pro = true, failAudio = false, persist } = {}) {
     throw new Error('Unexpected endpoint ' + endpoint);
   };
   const ui = w.createLaunchpadTemplates({ root, state, devices: () => state.devices, device: () => state.devices[state.selected], api,
-    isDemo: () => demo, isSuspended:()=>suspended, toast: (...args) => notices.push(args), showPreferences() {}, openScenes() {}, workspaceModel: () => model,
+    isDemo: () => demo, isSuspended:()=>suspended, toast: (...args) => notices.push(args), showPreferences() {}, openScenes() {openedScenes++;}, workspaceModel: () => model,
     isBusy: () => blocked, onDeployed() {} });
   function input(label) { const element = root.querySelector(`[aria-label="${label}"]`); assert(element, label); return element; }
   function click(label) { const button = [...root.querySelectorAll('.lp-templates-pane button')].find(element => element.textContent === label); assert(button, label); button.click(); return button; }
@@ -41,10 +41,14 @@ async function setup({ pro = true, failAudio = false, persist } = {}) {
   const preview = async () => { click('预览步骤'); await flush(); };
   const save = async () => { click('保存到当前场景'); await flush(); };
   return { dom, w, root, state, model, ui, calls, catalogs, audio, notices, choose, select, input, click, preview, save,
-    writes: () => writes, blocked: value => { blocked = value; },
+    writes: () => writes, openedScenes:()=>openedScenes, blocked: value => { blocked = value; },
     pro: value=>{pro=value;},demo: value=>{demo=value;},suspend:()=>{suspended=true;},hook:value=>{hook=value;},
     error: () => root.querySelector('.lp-template-wizard [role="alert"]').textContent };
 }
+
+test('saved-flow navigation is available before choosing a template, including for free users',async()=>{
+ const x=await setup({pro:false});try{x.click('查看已保存快捷流程');assert.equal(x.openedScenes(),1);assert.equal(x.writes(),0);assert.equal(x.calls.length,0);}finally{x.dom.window.close();}
+});
 
 test('real Mac and Windows catalog kinds populate only the matching template fields', async () => {
   const x = await setup();

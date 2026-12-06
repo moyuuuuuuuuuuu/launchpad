@@ -13,6 +13,7 @@ window.createLaunchpadTemplates = function (context) {
   const pane = node('div', 'lp-templates-pane'); pane.dataset.prefPane = 'templates'; pane.hidden = true;
   root.querySelector('[data-pref-pane="about"]').before(pane);
   pane.append(node('h2', '', '工作流模板'), node('p', 'lp-note', '先映射你的电脑、应用与声音设备，再预览和保存。模板可免费预览，保存需要 Pro；已保存的普通快捷流程在订阅到期后仍会保留。'));
+  pane.append(button('查看已保存快捷流程', () => openScenes()));
   const catalog = node('div', 'lp-template-catalog');
   for (const template of Core.list()) {
     const card = node('section', 'lp-template-card');

@@ -27,8 +27,11 @@ window.createLaunchpadWorkspaces = function (context) {
   const manage = button('管理场景', () => { showPreferences(); tab.click(); });
   rail.append(railLabel, manage); root.querySelector('.lp-homeview').prepend(rail);
   const heading = node('h2', '', '场景');
-  const note = node('p', 'lp-note', '按工作、游戏或剪辑保存不同的应用入口、快捷流程和外观。电脑配对在所有场景之间共享。');
+  const note = node('p', 'lp-note', '按工作、游戏或剪辑保存不同的应用入口、快捷流程和外观。以前手动创建的场景现在称为快捷流程，与模板生成的流程一起列在下方；点击运行才执行电脑操作。');
   const status = node('p', 'lp-note'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  const flowTools = node('div', 'lp-workspace-actions');
+  if (context.newFlow) flowTools.append(button('新建快捷流程', () => flowAction(() => context.newFlow())));
+  if (context.openTemplates) flowTools.append(button('从模板创建', () => flowAction(() => context.openTemplates())));
   const createForm = node('form', 'lp-workspace-create');
   const nameLabel = node('label', 'lp-field', '场景名称'); const nameInput = node('input');
   nameInput.maxLength = 60; nameInput.placeholder = '例如：工作、游戏'; nameInput.setAttribute('aria-label', '新场景名称'); nameLabel.append(nameInput);
@@ -52,7 +55,7 @@ window.createLaunchpadWorkspaces = function (context) {
   importName.maxLength = 60; importName.setAttribute('aria-label', '导入场景名称'); importNameLabel.append(importName);
   imports.append(fileLabel, preview, importNameLabel, importButton, restoreButton, undoButton);
   const error = node('p', 'lp-error'); error.setAttribute('role', 'alert');
-  pane.append(heading, note, status, createForm, list, imports, error);
+  pane.append(heading, note, status, flowTools, createForm, list, imports, error);
   let busy = false, pendingBackup = null, importGeneration = 0, importLoading = false;
   const displayName = item => item.id === 'default' && item.name === '默认工作区' ? '默认场景' : item.name;
   function render() {
@@ -67,6 +70,7 @@ window.createLaunchpadWorkspaces = function (context) {
       selector.append(option);
       const card = node('section', 'lp-workspace-card');
       const title = node('h3', '', displayName(item) + (item.id === model.activeId ? ' · 当前' : ''));
+      const flows = model.snapshot(item.id).configuration.scenes;
       const renameInput = node('input'); renameInput.maxLength = 60; renameInput.value = displayName(item); renameInput.setAttribute('aria-label', `重命名 ${displayName(item)}`);
       const actions = node('div', 'lp-workspace-actions');
       const choose = button('切换到 ' + displayName(item), () => void switchTo(item.id));
@@ -78,11 +82,25 @@ window.createLaunchpadWorkspaces = function (context) {
         if (!window.confirm(`删除“${item.name}”及其本机图片和视频？电脑配对不会移除。请先导出需要保留的配置。`)) return;
         model.remove(item.id); await changed(); await cleanMedia(); toast('场景已删除', 'success');
       })));
-      card.append(title, renameInput, actions); list.append(card);
+      card.append(title, renameInput, actions, node('p', 'lp-note', `已保存快捷流程：${flows.length} 个`));
+      for (const flow of flows) {
+        const row = node('div', 'lp-workspace-actions lp-workspace-flow');
+        row.append(node('span', 'lp-note', flow.name));
+        if (item.id === model.activeId) {
+          for (const [label, action] of [['运行', context.runFlow], ['编辑', context.editFlow]]) if (action) {
+            const control = button(label, () => flowAction(() => action(flow.id), item.id, flow.id));
+            control.setAttribute('aria-label', `${label}快捷流程：${flow.name}`); control.disabled = busy; row.append(control);
+          }
+        }
+        card.append(row);
+      }
+      if (flows.length && item.id !== model.activeId) card.append(node('p', 'lp-note', '切换到此场景后，可以运行或编辑这些快捷流程。'));
+      list.append(card);
     }
     selector.value = model.activeId; selector.disabled = busy;
     for (const select of root.querySelectorAll('.lp-scene-navigation select')) { select.value = model.activeId; select.disabled = busy; }
     createButton.disabled = copyButton.disabled = busy;
+    for (const control of flowTools.querySelectorAll('button')) control.disabled = busy;
     nameInput.disabled = busy; fileInput.disabled = busy;
     importButton.disabled = busy || importLoading || !pendingBackup;
     restoreButton.disabled = busy || importLoading || !pendingBackup;
@@ -92,6 +110,13 @@ window.createLaunchpadWorkspaces = function (context) {
     rail.hidden = model.list().length < 2;
     status.textContent = busy ? '正在保存场景，请稍候…' : isDemo() ? '演示模式：改动不会保存到真实配置。' :
       '场景的新建、复制、切换和配置备份免费。配置保存在本机，不会自动同步到其他手机或平板；切换不会执行电脑操作。';
+  }
+  function flowAction(action, workspaceId = model?.activeId, flowId) {
+    if (!model || busy) return;
+    if (isBusy()) { error.textContent = '请先结束当前操作，再创建、运行或编辑快捷流程。'; return; }
+    if (model.activeId !== workspaceId) { error.textContent = '当前场景已改变，请重新打开场景管理。'; return; }
+    if (flowId && !state.scenes.some(flow => flow.id === flowId)) { error.textContent = '快捷流程已改变，请重新打开场景管理。'; return; }
+    error.textContent = ''; action();
   }
   async function run(action) {
     if (busy || !model) return;

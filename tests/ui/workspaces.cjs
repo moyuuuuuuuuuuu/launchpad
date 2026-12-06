@@ -19,11 +19,13 @@ async function setup({ pro = true, persist, failCopy = false, localLicense, unpa
   const assets = new Map([
     ['background', { blob: new Blob(['picture'], { type: 'image/png' }), name: 'original.png' }],
     ['screensaver', { blob: new Blob(['video'], { type: 'video/mp4' }), name: 'original.mp4' }],
-  ]), calls = [], notices = [], exports = [];
+  ]), calls = [], notices = [], exports = [], flowActions = [];
   let changed = 0, blocked = false;
   const ui = w.createLaunchpadWorkspaces({ root, state, model,localLicense,
     api: async (...args) => { calls.push(args); return { canUsePro: pro }; }, device: () => state.devices[0], isDemo: () => false,
     toast: (...args) => notices.push(args), isBusy: () => blocked, showPreferences() {}, changed: async () => { changed++; },
+    runFlow: id => flowActions.push(['run', id]), editFlow: id => flowActions.push(['edit', id]),
+    newFlow: () => flowActions.push(['new']), openTemplates: () => flowActions.push(['templates']),
     exportConfiguration: async (name, value) => { exports.push({ name, value }); return { ok: true }; },
     media: { get: async key => assets.get(key) || null,
       put: async (key, blob, name) => { if (failCopy && key.endsWith('-screensaver')) throw new Error('模拟媒体写入失败'); assets.set(key, { blob, name }); },
@@ -31,7 +33,7 @@ async function setup({ pro = true, persist, failCopy = false, localLicense, unpa
   });
   await tick();
   const click = label => { const target = [...root.querySelectorAll('.lp-workspaces-pane button')].find(button => button.textContent === label); assert(target, label); target.click(); return target; };
-  return { dom, w, root, state, model, assets, calls, notices, exports, ui, click,
+  return { dom, w, root, state, model, assets, calls, notices, exports, flowActions, ui, click,
     changed: () => changed, blocked: value => { blocked = value; },
     async create(name, duplicate = false) { root.querySelector('[aria-label="新场景名称"]').value = name; click(duplicate ? '复制当前场景' : '新建空白场景'); await tick(); },
     async importFile(value) {
@@ -41,6 +43,29 @@ async function setup({ pro = true, persist, failCopy = false, localLicense, unpa
     },
   };
 }
+
+test('scene management lists legacy manual flows and keeps running separate from viewing and switching', async () => {
+ const x=await setup({pro:false});try{
+  const row=()=>x.root.querySelector('.lp-workspace-flow');
+  assert.match(row().textContent,/工作/);assert.deepEqual(x.flowActions,[]);
+  row().querySelector('[aria-label="运行快捷流程：工作"]').click();assert.deepEqual(x.flowActions,[['run','work']]);
+  row().querySelector('[aria-label="编辑快捷流程：工作"]').click();assert.deepEqual(x.flowActions.at(-1),['edit','work']);
+  await x.create('空白');x.click('切换到 空白');await tick();
+  assert.match(x.root.querySelector('.lp-workspace-list').textContent,/工作/,'Flow in the inactive default scene stays discoverable');
+  assert.equal(x.root.querySelectorAll('[aria-label="运行快捷流程：工作"]').length,0,'Inactive-scene flows cannot run implicitly');
+  assert.equal(x.flowActions.length,2);assert.equal(x.calls.length,0);
+  x.click('切换到 默认场景');await tick();assert(row().querySelector('[aria-label="运行快捷流程：工作"]'));
+ }finally{x.dom.window.close();}
+});
+test('scene management exposes creation entries and blocks stale or busy flow controls',async()=>{
+ const x=await setup();try{
+  x.click('从模板创建');x.click('新建快捷流程');assert.deepEqual(x.flowActions,[['templates'],['new']]);
+  const stale=x.root.querySelector('[aria-label="运行快捷流程：工作"]');
+  x.blocked(true);stale.click();assert.equal(x.flowActions.length,2);x.blocked(false);
+  const id=x.model.create('另一个');x.model.switchTo(id);stale.click();assert.equal(x.flowActions.length,2);
+  assert.match(x.root.querySelector('.lp-workspaces-pane [role="alert"]').textContent,/场景已改变/);
+ }finally{x.dom.window.close();}
+});
 
 test('Free can create and switch workspace configuration without executing computer operations', async () => {
   const x = await setup({pro:false});

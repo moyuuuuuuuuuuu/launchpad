@@ -2,6 +2,14 @@
 
 Android 客户端、macOS Apple 芯片控制端、Windows x64 控制端统一为 `0.4.6-beta.2`。本次是 Beta 预发布，**收款继续关闭**。
 
+## 安卓场景管理修复（含模板修复，2026-12-06）
+
+安卓用户现在请下载 `launchpad-0.4.6-beta.2-scenes-fix-android.apk`，已包含此前模板列表修复。场景管理直接显示各场景中保存的快捷流程，当前场景提供“运行／编辑”，另并列提供“新建快捷流程”和“从模板创建”；模板页固定提供“查看已保存快捷流程”。以前手动创建的场景作为快捷流程保留在原配置中；切换整套场景配置不会执行动作。
+
+沿用原视觉样式、原包名、原签名和 Beta 2 / versionCode 14，直接覆盖安装；未改动原生代码、配置格式、配对及授权逻辑。新包无需再安装早前模板修复包。校验和见 `scenes-fix-SHA256SUMS.txt`，核验报告见 `scenes-fix-build-verification.json`；原附件和 Git 标签均保留。
+
+45 项场景／模板专项与完整 UI 回归通过，涵盖浏览器、Android／iOS 桥接、旧流程可见、编辑与新建入口、模板返回、显式运行、切换不执行，以及繁忙／已失效按钮保护。54 个 APK 界面资源与源码一致，仍需用户在真实安卓设备覆盖安装后复测。
+
 ## Windows 启动修复补充（2026-12-06）
 
 Windows 用户请下载 `launchpad-companion-0.4.6-beta.2-windows-x64-startup-fix-setup.exe`。修复旧应用入口使用 `path`／`aumid` 类型时，新配置校验误报“应用入口记录无效”并阻止服务启动的问题。恢复兼容读取，不清空配置、不重建电脑身份或配对；保留原应用标识和启动类型。此包也包含模板列表修复，仍为 Beta 2、原应用编号，Windows 未签名的状态不变。
@@ -18,7 +26,7 @@ Windows 用户请下载 `launchpad-companion-0.4.6-beta.2-windows-x64-startup-fi
 
 ## 下载
 
-- [Android 8.0+ APK](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-0.4.6-beta.2-template-fix-android.apk)
+- [Android 8.0+ APK](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-0.4.6-beta.2-scenes-fix-android.apk)
 - [macOS 13+ Apple 芯片 DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-mac-arm64.dmg)
 - [Windows x64 安装程序](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-windows-x64-startup-fix-setup.exe)
 - 同页附件提供 `SHA256SUMS.txt` 与 `build-verification.json`。
