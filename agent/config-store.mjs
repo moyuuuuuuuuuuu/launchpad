@@ -14,7 +14,7 @@ export function validateAgentConfig(value){
  if(typeof value.identityKey!=='string'||value.identityKey.length>16384)fail('原电脑身份密钥缺失或无效');
  try{const key=createPrivateKey(value.identityKey);if(key.asymmetricKeyType!=='ec'||key.asymmetricKeyDetails?.namedCurve!=='prime256v1')throw 0;}catch{fail('原电脑身份密钥缺失或无效');}
  if(!distinct(value.devices.map(device=>device?.id))||value.devices.some(device=>!object(device)||typeof device.id!=='string'||!ID.test(device.id)||typeof device.tokenHash!=='string'||!/^[a-f0-9]{64}$/.test(device.tokenHash)||device.controllerId!==undefined&&(typeof device.controllerId!=='string'||!ID.test(device.controllerId))))fail('已配对设备记录无效');
- if(!distinct(value.apps.map(app=>app?.id))||value.apps.some(app=>!object(app)||typeof app.id!=='string'||!/^[\w.-]{1,160}$/.test(app.id)||typeof app.name!=='string'||!app.name.trim()||typeof app.target!=='string'||!app.target||app.target.length>32768||app.kind!==undefined&&!['app','folder','website'].includes(app.kind)))fail('应用入口记录无效');
+ if(!distinct(value.apps.map(app=>app?.id))||value.apps.some(app=>!object(app)||typeof app.id!=='string'||!/^[\w.-]{1,160}$/.test(app.id)||typeof app.name!=='string'||!app.name.trim()||typeof app.target!=='string'||!app.target||app.target.length>32768||app.kind!==undefined&&!['app','path','aumid','folder','website'].includes(app.kind)))fail('应用入口记录无效');
  if(value.displayName!==undefined&&(typeof value.displayName!=='string'||!value.displayName.trim()||value.displayName.length>80))fail('电脑名称无效');
  if(value.scenes!==undefined)try{validateScenes(value.scenes);}catch{fail('快捷流程记录无效');}
  if(value.filePeers!==undefined){

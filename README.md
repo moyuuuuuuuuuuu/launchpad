@@ -23,7 +23,7 @@
 | 平台 | 安装包 |
 | --- | --- |
 | Android 8.0+ | [0.4.6 Beta APK · 原版覆盖升级](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-0.4.6-beta.2-template-fix-android.apk) |
-| Windows x64 | [0.4.6 Beta EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-windows-x64-setup.exe) |
+| Windows x64 | [0.4.6 Beta EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-windows-x64-startup-fix-setup.exe) |
 | macOS 13+ · Apple 芯片 | [0.4.6 Beta DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-mac-arm64.dmg) |
 
 1. 电脑安装并打开控制端，平板安装 APK。

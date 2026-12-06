@@ -2,6 +2,14 @@
 
 Android 客户端、macOS Apple 芯片控制端、Windows x64 控制端统一为 `0.4.6-beta.2`。本次是 Beta 预发布，**收款继续关闭**。
 
+## Windows 启动修复补充（2026-12-06）
+
+Windows 用户请下载 `launchpad-companion-0.4.6-beta.2-windows-x64-startup-fix-setup.exe`。修复旧应用入口使用 `path`／`aumid` 类型时，新配置校验误报“应用入口记录无效”并阻止服务启动的问题。恢复兼容读取，不清空配置、不重建电脑身份或配对；保留原应用标识和启动类型。此包也包含模板列表修复，仍为 Beta 2、原应用编号，Windows 未签名的状态不变。
+
+先从右下角托盘退出旧控制端，再运行修复安装程序覆盖更新。服务启动前面板显示的设备列表是未加载状态，不能据此判断历史配对已丢失。校验和见 `windows-startup-fix-SHA256SUMS.txt`，核验报告见 `windows-startup-fix-build-verification.json`。
+
+已使用旧安装包资源复现同一报错，并核对最终新安装包中的服务可在隔离环境启动、通过 HTTPS 配对鉴权，重启后保留原身份／配对／应用。控制端 359 项中 358 通过，1 项 Windows 原生专项跳过。上述服务测试使用 Mac Node 24 与 Windows 平台替身，实际 Windows 覆盖安装和系统控制仍待用户复测。原始安装包与 Git 标签继续保留。
+
 ## 安卓模板修复补充（2026-12-06）
 
 安卓用户请下载 `launchpad-0.4.6-beta.2-template-fix-android.apk`。修复“开始工作”等模板漏掉 Mac `path`／Windows `aumid` 类型应用的问题，并补充文件夹／网站未登记时的提示。电脑端无需为此模板修复更新。原包名、原签名、Beta 2 版本及 versionCode 14 保持，直接覆盖安装，不要卸载。
@@ -12,7 +20,7 @@ Android 客户端、macOS Apple 芯片控制端、Windows x64 控制端统一为
 
 - [Android 8.0+ APK](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-0.4.6-beta.2-template-fix-android.apk)
 - [macOS 13+ Apple 芯片 DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-mac-arm64.dmg)
-- [Windows x64 安装程序](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-windows-x64-setup.exe)
+- [Windows x64 安装程序](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-windows-x64-startup-fix-setup.exe)
 - 同页附件提供 `SHA256SUMS.txt` 与 `build-verification.json`。
 
 ## 升级

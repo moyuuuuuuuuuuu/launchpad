@@ -18,6 +18,26 @@ test('legacy current-generation data migrates with its exact original checkpoint
  if(process.platform!=='win32'){assert.equal((await stat(directory)).mode&0o777,0o700);assert.equal((await stat(path.join(directory,files[0]))).mode&0o777,0o600);}
  assert(!JSON.stringify(agent.info()).includes('PRIVATE KEY'));await new Promise(done=>agent.server.listen(0,'127.0.0.1',done));const response=await fetch('http://127.0.0.1:'+agent.server.address().port+'/api/status',{headers:{Authorization:'Bearer '+token}});assert.equal(response.status,200);
 }));
+test('native Windows and Mac launch kinds survive service startup, registration and restart with existing pairings',async()=>{
+ for(const [os,kind,target] of [['windows','path',String.raw`C:\Program Files\Editor\Editor.exe`],['windows','aumid','Microsoft.WindowsCalculator_8wekyb3d8bbwe!App'],['mac','path','/Applications/Editor.app']])await temporary(async({filename,start})=>{
+  const original={...value(),apps:[{id:'existing-native',name:'Existing native app',kind,target}]};await writeFile(filename,JSON.stringify(original));
+  const testPlatform={...platform,system:{os,name:'Native config fixture'},validateCustomApp:async(name,target)=>({id:'registered-native',name,target,kind:'path'})};
+  let agent=await start({platform:testPlatform});await new Promise(done=>agent.server.listen(0,'127.0.0.1',done));
+  const base='http://127.0.0.1:'+agent.server.address().port+'/api/',headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
+  assert.equal((await fetch(base+'status',{headers})).status,200,'Existing paired token remains valid');
+  const catalog=await(await fetch(base+'apps?refresh=1',{headers})).json();assert.equal(catalog.apps[0].kind,kind);assert.equal(catalog.apps[0].path,target);
+  const response=await fetch(base+'apps',{method:'POST',headers,body:JSON.stringify({name:'New native app',path:target})});assert.equal(response.status,200,'Native app registration can persist');
+  await agent.close();agent=await start({platform:testPlatform});await new Promise(done=>agent.server.listen(0,'127.0.0.1',done));
+  assert.equal((await fetch('http://127.0.0.1:'+agent.server.address().port+'/api/status',{headers})).status,200,'Original pairing still works after restart');
+  const saved=JSON.parse(await readFile(filename,'utf8'));assert.equal(saved.id,original.id);assert.equal(saved.identityKey,identityKey);assert.deepEqual(saved.devices,original.devices);assert.deepEqual(saved.apps[0],original.apps[0]);assert.equal(saved.apps[1].kind,'path');
+ });
+});
+test('configuration app kinds still reject unknown command types before any write',()=>temporary(async({dataDir,filename})=>{
+ for(const kind of ['script','command','',null,false]){
+  const original=JSON.stringify({...value(),apps:[{...value().apps[0],kind}]});await writeFile(filename,original);
+  await assert.rejects(openAgentConfig({dataDir}),/应用入口记录无效/);assert.equal(await readFile(filename,'utf8'),original);
+ }
+}));
 test('invalid structure, missing/foreign identity and unknown schema stop before modifying original bytes',()=>temporary(async({dataDir,filename})=>{
  const rsa=generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'});
  for(const entry of [null,[],{}, {...value(),id:'bad'},{...value(),identityKey:null},{...value(),identityKey:rsa},{...value(),configurationSchema:2},{...value(),devices:[{id:'x',tokenHash:'bad'}]},{...value(),apps:[{id:'bad',name:'Broken'}]}]){const text=JSON.stringify(entry);await writeFile(filename,text);await assert.rejects(openAgentConfig({dataDir}),/原配置已保留/);assert.equal(await readFile(filename,'utf8'),text);}
