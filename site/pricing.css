@@ -1,0 +1,18 @@
+/* Reuse the existing site palette, surfaces and button styles. */
+.hero-pricing-link{margin-top:16px;font-size:.875rem}
+.pricing-status{padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--muted);font-size:1rem;line-height:1.8;margin-bottom:24px}
+.pricing-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.pricing-card{display:flex;flex-direction:column;min-width:0;padding:30px;border:1px solid var(--line);border-radius:18px;background:var(--card-bg)}
+.pricing-card .tag{align-self:flex-start}.pricing-card h3{font-size:1.25rem;font-weight:500;margin:20px 0 14px;min-height:52px}
+.pricing-featured{border-color:rgba(var(--accent-rgb),.45)}
+.plan-price{font-size:2.5rem;font-weight:600;line-height:1.25;letter-spacing:-1px;margin-bottom:16px}.plan-price>span{font-size:1rem;letter-spacing:0;color:var(--muted);font-weight:400}.plan-price-pending{font-size:1.65rem;line-height:1.9;letter-spacing:0}
+.plan-description,.plan-promotion{font-size:1rem;color:var(--muted);line-height:1.8;min-height:58px}.plan-promotion{color:var(--accent)}
+.pricing-card ul{padding-left:21px;margin:24px 0 28px;color:var(--muted);font-size:1rem;line-height:1.9;flex:1}.pricing-card li+li{margin-top:10px}
+.pricing-card .button{width:100%;min-height:48px;white-space:nowrap;font-size:1rem;padding-inline:12px}.pricing-card button:disabled{cursor:default;opacity:.72;transform:none;filter:none}
+.pricing-comparison{margin-top:32px;padding:8px 20px 20px;border:1px solid var(--line);border-radius:18px;overflow-x:auto}
+.pricing-comparison table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:1rem}.pricing-comparison caption{text-align:left;font-size:1.25rem;padding:18px 0;color:var(--text)}
+.pricing-comparison th,.pricing-comparison td{text-align:left;padding:16px 12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere;vertical-align:top;line-height:1.7}.pricing-comparison th{font-weight:500}.pricing-comparison th:first-child{width:44%}.pricing-comparison td{color:var(--muted)}.pricing-comparison tbody tr:last-child>*{border-bottom:0}
+.fallback-explainer{margin-top:30px;padding:28px 30px;border:1px solid var(--line);border-radius:18px;background:var(--card-bg)}.fallback-explainer h3{font-size:1.25rem;font-weight:500;margin-bottom:16px}.fallback-explainer p{font-size:1rem;color:var(--muted);line-height:1.9}.fallback-explainer p+p{margin-top:14px}
+.pricing-note{font-size:.875rem;color:var(--muted);line-height:1.9;margin-top:20px}
+@media(max-width:960px){.pricing-grid{grid-template-columns:1fr}.pricing-card h3{min-height:0}.plan-description,.plan-promotion{min-height:0}.pricing-card .button{max-width:340px}.main-nav{gap:18px;margin-right:0}}
+@media(max-width:580px){.pricing-status{padding:16px}.pricing-card{padding:24px}.pricing-card .button{max-width:none}.pricing-comparison{padding:4px 12px 12px}.pricing-comparison th,.pricing-comparison td{padding:12px 6px}.pricing-comparison th:first-child{width:40%}.fallback-explainer{padding:22px}.plan-price{font-size:2.25rem}.plan-price-pending{font-size:1.5rem}}

@@ -1,0 +1,31 @@
+import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { createLicensingService } from './service.mjs';
+import { createLicensingHttpServer } from './http.mjs';
+import {startOperatorServer} from './operator.mjs';
+import { loadServiceConfig } from './config.mjs';
+
+export async function startLicensingService(filename) {
+  const config = await loadServiceConfig(filename), service = await createLicensingService({...config.service,onPaymentNotificationEvent:value=>console.error(JSON.stringify(value))});
+  let operator;
+  try {
+    if(process.env.LAUNCHPAD_OPERATOR_ENABLED==='1')operator=await startOperatorServer({service,dataDir:config.service.dataDir});
+    const http = createLicensingHttpServer({ service, ...config.http, onError: ({ requestId, status }) => console.error(JSON.stringify({ event: 'request-failed', requestId, status })) });
+    const close=http.close.bind(http);http.close=async()=>{try{await operator?.close();}finally{await close();}};
+    await http.listen(config.listen); return http;
+  } catch (error) { await operator?.close();await service.close(); throw error; }
+}
+export async function runLicensingService(filename=process.env.LAUNCHPAD_LICENSE_CONFIG) {
+  if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('授权服务需要 Node.js 24 或以上版本');
+    const http = await startLicensingService(filename);
+    console.log('授权服务已启动；支付入口仍关闭。');
+    let stopping = false;
+    const stop = async () => { if (stopping) return; stopping = true; await http.close(); };
+    process.once('SIGTERM', () => { stop().catch(() => { process.exitCode = 1; }); });
+    process.once('SIGINT', () => { stop().catch(() => { process.exitCode = 1; }); });
+    return http;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  try {await runLicensingService();}
+  catch { console.error('授权服务启动失败，请检查配置、密钥权限、Node 版本和数据目录占用；未打印敏感内容。'); process.exitCode = 1; }
+}

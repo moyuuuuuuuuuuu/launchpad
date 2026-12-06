@@ -1,0 +1,19 @@
+name = "moyuu-project-mail"
+main = "worker.mjs"
+account_id = "8ef55721821be36a8e59eca14245b38d"
+compatibility_date = "2026-11-23"
+workers_dev = true
+keep_vars = true
+send_metrics = false
+routes = [{ pattern = "mail.moyuu.ink", custom_domain = true }]
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+
+[observability.traces]
+enabled = false

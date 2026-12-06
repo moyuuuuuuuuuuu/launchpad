@@ -20,7 +20,22 @@ xcuserdata/
 .env
 .env.*
 config.json
+.configuration-checkpoints/
+config.json.*.tmp
 launch-history.json
+licenses.json
+tls-certificate.json
+tls-certificate.json.*.tmp
+licensing.sqlite*
+licensing-service/private/
+licensing-service/service.local.json
+licensing-service/releases.local.json
+scene-jobs.json
+scene-peer.json
+scene-retired.json
+scene-history/
+.launchpad-instance.json
+.launchpad-instance-*.tmp
 *.apk
 *.dmg
 *.exe
@@ -29,3 +44,10 @@ launch-history.json
 # Local build snapshots, caches and generated release staging
 work/
 desktop/dist-*/
+
+**/tls-certificate.json.before-clock-repair-*.json
+
+**/peer-security.json
+**/peer-security.json.*.tmp
+**/transport-policy.json
+**/transport-policy.json.*.tmp

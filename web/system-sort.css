@@ -1,0 +1,8 @@
+#lp-dark[data-view] .lp-system-slot{display:flex;min-width:0;position:relative;touch-action:pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#lp-dark[data-view] .lp-system-slot>button{width:100%;height:100%;touch-action:pinch-zoom}
+#lp-dark .lp-system-slot[data-disabled="true"]>button{pointer-events:none}
+#lp-dark .lp-system-slot.lp-system-dragging{opacity:.3}
+#lp-dark .lp-system-slot.lp-system-drop-target{outline:2px solid var(--accent);outline-offset:2px;border-radius:12px}
+#lp-dark .lp-system-drag-layer{position:fixed;inset:0;z-index:1200;display:block;pointer-events:none;overflow:visible;margin:0;padding:0}
+#lp-dark .lp-system-drag-layer .lp-system-slot{opacity:.9}
+@media(max-width:650px){#lp-dark[data-mobile-layout][data-view] .sf-tools>.lp-system-slot:not([data-built-in="true"]){display:none}}

@@ -1,0 +1,17 @@
+{
+  "mode": "production",
+  "issuer": "https://license.example.invalid",
+  "host": "127.0.0.1",
+  "port": 7193,
+  "trustProxy": true,
+  "allowedOrigins": ["https://account.example.invalid"],
+  "dataDir": "./private/data",
+  "keyId": "REPLACE_WITH_PRODUCTION_KEY_ID",
+  "privateKeyFile": "./private/signing-key.pem",
+  "authPepperFile": "./private/auth-pepper.txt",
+  "releasesFile": "./releases.json",
+  "mail": {
+    "endpoint": "https://mail.example.invalid/launchpad-code",
+    "tokenFile": "./private/mail-token.txt"
+  }
+}

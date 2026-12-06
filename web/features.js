@@ -107,7 +107,7 @@ window.createLaunchpadFeatures = function (context) {
     hostName = (id) => host(id)?.name || "电脑已移除";
   const home = el("section", "sf-home");
   home.innerHTML =
-    '<div class="lp-sectiontitle"><h2>场景</h2></div><div id="lp-home-scenes" class="sf-scene-buttons" aria-label="快捷运行场景"></div>';
+    '<div class="lp-sectiontitle"><h2>快捷流程</h2></div><div id="lp-home-scenes" class="sf-scene-buttons" aria-label="快捷运行快捷流程"></div>';
   const sceneToggle = button("", () => {
     state.mobileScenesExpanded = !state.mobileScenesExpanded;
     save();
@@ -122,12 +122,12 @@ window.createLaunchpadFeatures = function (context) {
     "lp-textbutton",
   );
   newScene.classList.add("sf-scene-manage");
-  newScene.append(icon("ellipsis"), el("span", "sf-scene-manage-label", "管理场景"));
-  newScene.setAttribute("aria-label", "管理场景");
-  newScene.title = "管理场景";
+  newScene.append(icon("ellipsis"), el("span", "sf-scene-manage-label", "管理快捷流程"));
+  newScene.setAttribute("aria-label", "管理快捷流程");
+  newScene.title = "管理快捷流程";
   home.firstChild.append(sceneToggle);
   const addScene = button("＋", () => editScene(null), "sf-scene-add");
-  addScene.setAttribute("aria-label", "新增场景");
+  addScene.setAttribute("aria-label", "新增快捷流程");
   home.append(addScene, newScene);
   const sceneRail = home.querySelector(".sf-scene-buttons");
   guardScrollClicks(sceneRail);
@@ -137,6 +137,7 @@ window.createLaunchpadFeatures = function (context) {
   tools.setAttribute("aria-label", "快捷操作");
   for (const [name, ico, action] of [
     ["唤醒屏幕", "sun", () => single("wake")],
+    ["开机", "ethernet-port", () => wakeCurrent()],
     ["关机", "power", () => openShutdown()],
     ["声音设备", "audio-lines", () => openTool("audio")],
     ["麦克风静音", "mic-off", () => toggleMic()],
@@ -148,6 +149,7 @@ window.createLaunchpadFeatures = function (context) {
     b.append(icon(ico), el("span", "sf-tool-label", name));
     b.setAttribute("aria-label", name);
     b.title = name;
+    if (name === "开机") b.classList.add("sf-wol-entry");
     if (name === "麦克风静音") b.classList.add("sf-mic-button");
     if (name === "声音设备") {
       b.classList.add("sf-audio-entry");
@@ -394,6 +396,7 @@ window.createLaunchpadFeatures = function (context) {
         ? n.setAttribute("aria-current", "page")
         : n.removeAttribute("aria-current"),
     );
+    context.onPageChanged?.();
     touch();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -461,7 +464,7 @@ window.createLaunchpadFeatures = function (context) {
     go.disabled = runner.busy;
     const footer = el("div", "sf-card-footer");
     const copy = button("复制", () => {
-      if (state.scenes.length >= 24) return toast("最多保存 24 个场景", "warning");
+      if (state.scenes.length >= 24) return toast("最多保存 24 个快捷流程", "warning");
       const duplicate = structuredClone(scene); duplicate.id = uid(); duplicate.name = (scene.name + " 副本").slice(0, 80);
       state.scenes.push(duplicate); save(); renderHome(); openScenes();
     }, "lp-textbutton");
@@ -474,9 +477,9 @@ window.createLaunchpadFeatures = function (context) {
     if (!state.scenes.length) {
       const empty = el("div", "sf-empty");
       empty.append(
-        el("p", "", "还没有场景"),
+        el("p", "", "还没有快捷流程"),
         el("small", "", "把打开应用、声音设置和切换电脑安排在一起。"),
-        button("创建第一个场景", () => editScene(null)),
+        button("创建第一个快捷流程", () => editScene(null)),
       );
       container.append(empty);
     } else state.scenes.forEach((s) => container.append(card(s)));
@@ -488,7 +491,7 @@ window.createLaunchpadFeatures = function (context) {
     shortcuts.replaceChildren();
     for (const scene of state.scenes) {
       const shortcut = button("", () => startScene(scene), "sf-scene-shortcut");
-      shortcut.setAttribute("aria-label", "运行场景：" + scene.name);
+      shortcut.setAttribute("aria-label", "运行快捷流程：" + scene.name);
       shortcut.title = scene.name;
       shortcut.append(icon(scene.icon || "zap"), el("span", "sf-scene-label", scene.name));
       shortcut.disabled = runner.busy;
@@ -501,18 +504,20 @@ window.createLaunchpadFeatures = function (context) {
     const expanded = !!state.mobileScenesExpanded;
     home.dataset.expanded = String(expanded);
     sceneToggle.setAttribute("aria-expanded", String(expanded));
-    sceneToggle.setAttribute("aria-label", (expanded ? "收起" : "展开") + "场景（" + state.scenes.length + "个）");
-    sceneToggleLabel.textContent = "场景 · " + state.scenes.length;
+    sceneToggle.setAttribute("aria-label", (expanded ? "收起" : "展开") + "快捷流程（" + state.scenes.length + "个）");
+    sceneToggleLabel.textContent = "快捷流程 · " + state.scenes.length;
   }
   function openScenes() {
     openPage("scenes");
-    const head = header("把一连串操作，变成一次点击。", "组合应用、系统操作和声音设置，创建属于你的工作流程。");
+    const head = header("场景", "切换场景整理入口与外观，运行快捷流程才会执行电脑操作。配置保存在本机。");
     head.append(
-      button("＋ 新建场景", () => editScene(null), "lp-localbutton primary"),
+      button("＋ 新建快捷流程", () => editScene(null), "lp-localbutton primary"),
     );
+    if (context.openTemplates) head.append(button("从模板创建", () => context.openTemplates()));
+    if (context.openJobs) head.append(button("后台任务", () => context.openJobs()));
     if (runner.job) {
       const resume = button(
-        (runner.busy ? "查看正在执行的场景" : "查看上次执行") +
+        (runner.busy ? "查看正在执行的快捷流程" : "查看上次执行") +
           " · " +
           runner.job.scene.name,
         () => showRun(),
@@ -522,6 +527,8 @@ window.createLaunchpadFeatures = function (context) {
     }
     const backupControls = el("div", "sf-row sf-backup-controls");
     backupControls.append(button("备份到当前电脑", () => backup(true)), button("从当前电脑导入", restoreBackup));
+    const navigation = context.sceneNavigation?.();
+    if (navigation) page.append(navigation);
     page.append(backupControls);
     const grid = el("div", "sf-cards");
     cards(grid);
@@ -530,7 +537,7 @@ window.createLaunchpadFeatures = function (context) {
       el(
         "p",
         "lp-note",
-        "每一步可以指定不同电脑。场景在本机保存，并可备份到当前电脑。",
+        "每一步可以指定不同电脑。快捷流程在本机保存，并可备份到当前电脑。",
       ),
     );
     icons();
@@ -550,7 +557,7 @@ window.createLaunchpadFeatures = function (context) {
       ? structuredClone(scene)
       : {
           id: uid(),
-          name: "我的新场景",
+          name: "我的新快捷流程",
           icon: "zap",
           policy: "pause",
           steps: [],
@@ -598,7 +605,7 @@ window.createLaunchpadFeatures = function (context) {
     );
     policy.className = "sf-scene-policy";
     meta.append(
-      field("场景名称", name),
+      field("快捷流程名称", name),
       field("图标", symbol),
       field("步骤失败时", policy),
     );
@@ -616,7 +623,7 @@ window.createLaunchpadFeatures = function (context) {
     meta.append(summary);
     if (draftId) {
       meta.append(
-        button("复制场景", () => {
+        button("复制快捷流程", () => {
           syncDraft();
           draft.id = uid();
           draft.name += " 副本";
@@ -624,7 +631,7 @@ window.createLaunchpadFeatures = function (context) {
           drawEditor();
         }),
         button(
-          "删除此场景",
+          "删除此快捷流程",
           () => {
             state.scenes = state.scenes.filter((s) => s.id !== draftId);
             save();
@@ -635,7 +642,7 @@ window.createLaunchpadFeatures = function (context) {
       );
     }
     const stepHeader = el("div", "sf-step-heading"), stepHeading = el("div");
-    stepHeading.append(el("p", "lp-eyebrow", "ACTION SEQUENCE"), el("h2", "", "场景步骤"));
+    stepHeading.append(el("p", "lp-eyebrow", "ACTION SEQUENCE"), el("h2", "", "快捷流程步骤"));
     stepHeader.append(stepHeading, button("＋ 添加操作", () => openBuilder(-1), "lp-localbutton sf-add"));
     content.append(stepHeader);
     const steps = el("div", "sf-steps");
@@ -698,10 +705,10 @@ window.createLaunchpadFeatures = function (context) {
       dragged = -1;
     });
     if (!draft.steps.length)
-      steps.append(el("p", "sf-empty", "添加第一个操作，开始安排你的场景。"));
+      steps.append(el("p", "sf-empty", "添加第一个操作，开始安排你的快捷流程。"));
     content.append(
       steps,
-      button("保存场景", saveScene, "lp-localbutton primary sf-save-scene"),
+      button("保存快捷流程", saveScene, "lp-localbutton primary sf-save-scene"),
       el(
         "p",
         "lp-note",
@@ -719,7 +726,7 @@ window.createLaunchpadFeatures = function (context) {
   }
   function validateDraft() {
     if (!draft.name.trim() || draft.name.length > 80) {
-      toast("请填写 1–80 字的场景名称", "warning");
+      toast("请填写 1–80 字的快捷流程名称", "warning");
       return false;
     }
     if (!draft.steps.length) {
@@ -732,7 +739,7 @@ window.createLaunchpadFeatures = function (context) {
     syncDraft();
     if (!validateDraft()) return;
     if (!draftId && state.scenes.length >= 24) {
-      toast("最多保存 24 个场景", "warning");
+      toast("最多保存 24 个快捷流程", "warning");
       return;
     }
     state.scenes = [
@@ -742,7 +749,7 @@ window.createLaunchpadFeatures = function (context) {
     save();
     renderHome();
     openScenes();
-    toast("场景已保存");
+    toast("快捷流程已保存");
   }
   async function backup(showNotice = false) {
     if (isDemo()) return;
@@ -764,12 +771,12 @@ window.createLaunchpadFeatures = function (context) {
       for (const s of result.scenes || [])
         if (!merged.has(s.id)) merged.set(s.id, s);
       if (merged.size > 24)
-        throw new Error("合并后超过 24 个场景，请先移除部分场景");
+        throw new Error("合并后超过 24 个快捷流程，请先移除部分快捷流程");
       state.scenes = [...merged.values()];
       save();
       renderHome();
       openScenes();
-      toast("已导入缺少的场景，同名编号的本机配置保留");
+      toast("已导入缺少的快捷流程，同名编号的本机配置保留");
     } catch (error) {
       toast(error.message, "error");
     }
@@ -808,6 +815,7 @@ window.createLaunchpadFeatures = function (context) {
     dialog.append(head, body);
     close.focus({ preventScroll: true });
     icons();
+    context.onPageChanged?.();
     touch();
     return body;
   }
@@ -819,11 +827,14 @@ window.createLaunchpadFeatures = function (context) {
     overlay.hidden = true;
     document.documentElement.classList.remove("lp-feature-modal");
     dialogMode = "";
+    context.onPageChanged?.();
     builderGeneration++;
     $(".lp-inner").inert = false;
     if (focusBefore?.isConnected) focusBefore.focus({ preventScroll: true });
     dialogTarget = null;
   }
+  const wakeUI = window.createLaunchpadWakeUI?.({ ...context, modal, closeDialog, el, button, field, input, select, wake: context.wakeOnLan });
+  function wakeCurrent() { const target = device(); if (target?.wakeOnLan?.enabled) void wakeUI?.send(target); else wakeUI?.open(target); }
   const shutdownPending = new Set();
   function openShutdown() {
     const target = device();
@@ -882,7 +893,7 @@ window.createLaunchpadFeatures = function (context) {
   async function openBuilder(index) {
     syncDraft();
     if (index < 0 && draft.steps.length >= 30) {
-      toast("每个场景最多 30 步", "warning");
+      toast("每个快捷流程最多 30 步", "warning");
       return;
     }
     stepEditing = index;
@@ -1017,7 +1028,7 @@ window.createLaunchpadFeatures = function (context) {
   const runner = new SceneRunner({
     execute: async (step, key) => {
       const d = host(step.hostId);
-      if (!d) throw new Error("目标电脑已移除，请编辑场景");
+      if (!d) throw new Error("目标电脑已移除，请编辑快捷流程");
       if (isDemo()) {
         await new Promise((r) => setTimeout(r, 700));
         return { ok: true };
@@ -1054,7 +1065,7 @@ window.createLaunchpadFeatures = function (context) {
   function drawRun() {
     const job = runner.job;
     if (!job) return openScenes();
-    header(job.scene.name, "场景执行");
+    header(job.scene.name, "快捷流程执行");
     const region = el("div", "sf-run-region"),
       count = job.marks.filter((m) =>
         ["done", "skipped"].includes(m.state),
@@ -1074,7 +1085,7 @@ window.createLaunchpadFeatures = function (context) {
     const progress = el("progress", "sf-progress");
     progress.max = job.scene.steps.length;
     progress.value = count;
-    progress.setAttribute("aria-label", "场景执行进度");
+    progress.setAttribute("aria-label", "快捷流程执行进度");
     region.append(status, progress);
     job.scene.steps.forEach((step, i) => {
       const mark = job.marks[i],
@@ -1128,7 +1139,7 @@ window.createLaunchpadFeatures = function (context) {
       controls.append(button("停止后续步骤", () => runner.stop()));
     else
       controls.append(
-        button("返回场景", openScenes),
+        button("返回快捷流程", openScenes),
         button(
           "再次运行",
           () => startScene(job.scene),
@@ -1165,10 +1176,16 @@ window.createLaunchpadFeatures = function (context) {
       .forEach(
         (b) => (b.disabled = !device() || (!isDemo() && !current().online)),
       );
+    const wol = tools.querySelector(".sf-wol-entry");
+    wol.disabled = !device() || !!context.wakeOnLan?.busy(device()?.id);
+    const wolLabel = context.wakeOnLan?.busy(device()?.id) ? "等待上线…" : "开机";
+    wol.querySelector(".sf-tool-label").textContent = wolLabel;
+    wol.setAttribute("aria-label", "开机");
+    wol.title = wolLabel;
     const mic = tools.querySelector(".sf-mic-button");
     mic.setAttribute("aria-pressed", String(!!audio?.microphone?.muted));
     const micLabel = audio?.microphone?.muted ? "取消麦克风静音" : "麦克风静音";
-    mic.querySelector(".sf-tool-label").textContent = micLabel;
+    mic.querySelector(".sf-tool-label").textContent = audio?.microphone?.muted ? "取消静音" : "麦克风静音";
     mic.setAttribute("aria-label", micLabel);
     mic.title = micLabel;
     if (loadedHost !== device()?.id) {
@@ -1512,9 +1529,19 @@ window.createLaunchpadFeatures = function (context) {
   }
   return {
     suspend() { runner.pause(); void finishGesture(gesture, 'cancel'); },
+    restoreConfiguration() {
+      if (runner.busy) throw new Error("请等待快捷流程停止后再切换配置");
+      runner.generation++; runner.job=null; if(state.sceneJob) runner.restore(state.sceneJob); renderHome();
+    },
     render: renderHome,
     update,
     openScenes,
+    openTool,
+    wakeCurrent,
+    openWake: target => wakeUI?.open(target),
+    sendWake: target => wakeUI?.send(target),
+    get toolMode() { return overlay.hidden ? '' : dialogMode; },
+    refreshScenes() { if (featurePage && pageMode === "scenes") openScenes(); },
     hidePage,
     back,
     get busy() {

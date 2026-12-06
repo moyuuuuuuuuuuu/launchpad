@@ -1,7 +1,7 @@
 {
   "name": "launchpad-companion",
   "productName": "启动台控制端",
-  "version": "0.4.6-beta.1",
+  "version": "0.4.6-beta.2",
   "license": "Apache-2.0",
   "description": "启动台电脑控制端",
   "author": "Launchpad",
@@ -40,13 +40,15 @@
         "from": "../agent",
         "to": "agent",
         "filter": [
-          "**/*",
-          "!test/**",
-          "!node_modules/**/test/**",
-          "!native/*.m",
-          "!native/build.sh",
-          "!native/*.h",
-          "!node_modules/**"
+          "*.mjs",
+          "focus-mac.js",
+          "focus-windows.ps1",
+          "audio-windows.ps1",
+          "switcher-windows.ps1",
+          "tasks-windows.ps1",
+          "package.json",
+          "license-public-keys.json",
+          "native/mac-control"
         ]
       },
       {
@@ -59,7 +61,18 @@
       },
       {
         "from": "../web",
-        "to": "web"
+        "to": "web",
+        "filter": [
+          "*.html",
+          "*.js",
+          "*.css",
+          "*.svg",
+          "license-client.json",
+          "release-client.json",
+          "release-public-keys.json",
+          "vendor/lucide.js",
+          "vendor/LUCIDE-LICENSE.txt"
+        ]
       }
     ],
     "mac": {

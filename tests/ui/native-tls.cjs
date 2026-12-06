@@ -1,0 +1,15 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {JSDOM} = require('jsdom');
+const dom = new JSDOM('<!doctype html>', {runScripts:'outside-only'}), w = dom.window, calls = [];
+w.webkit = {messageHandlers:{launchpad:{postMessage:value=>calls.push(value)}}};
+w.eval(fs.readFileSync(path.resolve(__dirname,'../../ios/IOSBridge.js'),'utf8'));
+const key = JSON.stringify({kty:'EC',crv:'P-256',x:'test-x',y:'test-y'});
+w.LaunchpadNative.secureRequest('tls-1','POST','https://192.168.1.5:43120/api/launch','token','{"appId":"test"}',key,'a'.repeat(24));
+assert.deepEqual(JSON.parse(JSON.stringify(calls[0])),{op:'secureRequest',id:'tls-1',method:'POST',address:'https://192.168.1.5:43120/api/launch',token:'token',body:'{"appId":"test"}',publicKey:key,hostID:'a'.repeat(24)});
+w.LaunchpadNative.request('old-1','GET','http://192.168.1.5:43120/api/info','','');
+assert.equal(calls[1].op,'request');
+assert.equal(calls[1].publicKey,undefined);
+dom.window.close();
+console.log('iOS native bridge preserves the complete pinned-request binding and separate legacy operation.');

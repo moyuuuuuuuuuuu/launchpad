@@ -805,3 +805,9 @@ html.lp-feature-modal body {
   #lp-dark .lp-viewnav { flex: 1 0 100%; min-width: 0; margin: 0; gap: 18px; }
   #lp-dark .lp-viewnav button { min-height: 44px; padding: 8px 0; }
 }
+
+/* Network wake controls share the existing settings dialog. */
+#lp-dark .lp-wol-interfaces { display: flex; flex-direction: column; gap: 8px; }
+#lp-dark .lp-wol-interface { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+#lp-dark .sf-dialog .lp-wol-enable { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
+#lp-dark .sf-dialog .lp-wol-enable [data-wol="enabled"] { appearance: auto; width: 20px; min-width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; flex: 0 0 auto; accent-color: var(--lp-accent); }

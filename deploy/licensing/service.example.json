@@ -1,0 +1,13 @@
+{
+  "mode": "production",
+  "issuer": "https://license.example.invalid",
+  "host": "127.0.0.1",
+  "port": 7193,
+  "trustProxy": true,
+  "allowedOrigins": [],
+  "dataDir": "/var/lib/launchpad-licensing/data",
+  "keyId": "REPLACE_WITH_PRODUCTION_KEY_ID",
+  "privateKeyFile": "/run/credentials/launchpad-licensing.service/issuer.pem",
+  "authPepperFile": "/run/credentials/launchpad-licensing.service/auth-pepper",
+  "releasesFile": "/etc/launchpad-licensing/releases.json"
+}

@@ -5,6 +5,68 @@ import WebKit
 
 @MainActor
 final class BridgeIntegrationTests: XCTestCase {
+    func testStateReloadUsesFreshNativeSnapshot() async throws {
+        let web = try await loadedWebView()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let controller = try XCTUnwrap(scene.windows.first(where: { $0.isKeyWindow })?.rootViewController as? ClientController)
+        for mode in ["explicit", "process-termination", "navigation-reload"] {
+            _ = try await web.evaluateJavaScript("window.__stateReloadProbe=true; LaunchpadNative.saveState('{\"reloadFixtureMarker\":true}'); true")
+            let changed = try await web.evaluateJavaScript("JSON.parse(LaunchpadNative.loadState()).reloadFixtureMarker")
+            XCTAssertEqual(changed as? Bool, true)
+            if mode == "explicit" { _ = try await web.evaluateJavaScript("LaunchpadNative.reloadState(); true") }
+            else if mode == "process-termination" { controller.webViewWebContentProcessDidTerminate(web) }
+            else { web.reload() }
+            var refreshed = false
+            for _ in 0..<200 {
+                if (try? await web.evaluateJavaScript("document.readyState==='complete' && window.__stateReloadProbe===undefined && typeof NativeTransport==='object' && JSON.parse(LaunchpadNative.stateStatus()).ready===true && JSON.parse(LaunchpadNative.loadState()).autoConnect===false && !JSON.parse(LaunchpadNative.loadState()).reloadFixtureMarker")) as? Bool == true { refreshed = true; break }
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+            XCTAssertTrue(refreshed, "Reload must read the native fixture instead of the prior page's cached snapshot: " + mode)
+        }
+    }
+    func testUnreadableConfigurationStopsTheBundledInterface() async throws {
+        let parent = try await loadedWebView()
+        let index = try XCTUnwrap(Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web"))
+        let bridgeURL = try XCTUnwrap(Bundle.main.url(forResource: "IOSBridge", withExtension: "js"))
+        let bridge = try String(contentsOf: bridgeURL, encoding: .utf8)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.addUserScript(WKUserScript(source: "window.__launchpadStateStatus={schema:1,ready:false};\n" + bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let web = WKWebView(frame: parent.bounds, configuration: configuration)
+        parent.superview?.addSubview(web)
+        defer { web.stopLoading(); web.removeFromSuperview() }
+        web.loadFileURL(index, allowingReadAccessTo: index.deletingLastPathComponent())
+        var stopped = false
+        for _ in 0..<200 {
+            if (try? await web.evaluateJavaScript("document.querySelector('#lp-dark')?.dataset.stateFailure==='true'")) as? Bool == true { stopped = true; break }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertTrue(stopped, "Unreadable state must display recovery guidance before normal app startup")
+        let report = try await web.evaluateJavaScript("JSON.stringify({ready:JSON.parse(LaunchpadNative.stateStatus()).ready,buttons:[...document.querySelectorAll('#lp-dark button')].map(x=>x.textContent),transport:typeof NativeTransport})")
+        let text = try XCTUnwrap(report as? String)
+        let value = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any])
+        XCTAssertEqual(value["ready"] as? Bool, false)
+        XCTAssertEqual(value["buttons"] as? [String], ["重新读取"])
+        XCTAssertEqual(value["transport"] as? String, "undefined")
+    }
+    func testReadOnlyReleaseConfigurationAndBlockedMutations() async throws {
+        let web = try await loadedWebView()
+        let result = try await web.callAsyncJavaScript("""
+        const config = await LaunchpadNative.releaseCatalog('config');
+        if (config.schema !== 1 || config.platform !== 'ios-arm64' || config.downloadSupported !== false || config.canInstallPackages !== false || typeof config.version !== 'string' || !Number.isInteger(config.build)) throw new Error('Invalid native release configuration');
+        for (const operation of ['read','accept','fetch','download','install']) {
+          let blocked = false;
+          try { await LaunchpadNative.releaseCatalog(operation, {catalog:'never-trust-test-data',id:'0'.repeat(32),version:'1.0.0'}); }
+          catch { blocked = true; }
+          if (!blocked) throw new Error('Test environment allowed persistent/network operation: ' + operation);
+        }
+        return {version:config.version, build:config.build, verified:true};
+        """, arguments: [:], in: nil, contentWorld: .page)
+        let report = try XCTUnwrap(result as? [String:Any])
+        XCTAssertEqual(report["verified"] as? Bool, true)
+        XCTAssertEqual(report["version"] as? String, Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        XCTAssertEqual(report["build"] as? Int, Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))
+    }
     private func loadedWebView() async throws -> WKWebView {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let controller = try XCTUnwrap(scene.windows.first(where: { $0.isKeyWindow })?.rootViewController)

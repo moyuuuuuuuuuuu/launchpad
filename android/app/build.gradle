@@ -4,6 +4,9 @@ import java.security.MessageDigest
 
 plugins { id 'com.android.application' }
 
+def distribution = providers.gradleProperty('launchpadDistribution').orElse('direct').get()
+if (!(distribution in ['direct', 'store'])) throw new GradleException('launchpadDistribution 仅支持 direct 或 store')
+
 // Never fall back to a newly generated per-machine debug key: that breaks upgrades.
 def upgradeBaseline = new JsonSlurper().parse(rootProject.file('upgrade-baseline.json'))
 if (project.hasProperty('launchpadTestPackage')) {
@@ -28,11 +31,18 @@ android {
         applicationId 'com.moyuu.launchpad'
         minSdk 26
         targetSdk 35
-        versionCode 13
-        versionName '0.4.6-beta.1'
+        versionCode 14
+        versionName '0.4.6-beta.2'
         manifestPlaceholders = [launchpadAppLabel: '启动台']
+        buildConfigField 'boolean', 'DIRECT_INSTALLER', distribution == 'direct' ? 'true' : 'false'
     }
-    sourceSets { main { assets.srcDirs = ['../../web'] } }
+    sourceSets {
+        main { assets.srcDirs = ['../../web'] }
+        if (distribution == 'direct') {
+            debug { manifest.srcFile 'src/direct/AndroidManifest.xml' }
+            release { manifest.srcFile 'src/direct/AndroidManifest.xml' }
+        }
+    }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     signingConfigs {
@@ -50,6 +60,7 @@ android {
         release { debuggable false; minifyEnabled false; signingConfig signingConfigs.upgrade }
     }
 }
+dependencies { implementation 'com.android.tools.build:apksig:8.9.2' }
 if (android.defaultConfig.applicationId != upgradeBaseline.applicationId || android.defaultConfig.versionCode < upgradeBaseline.minimumVersionCode) {
     throw new GradleException('Android 包名或版本号不符合覆盖升级基线，已停止打包。')
 }

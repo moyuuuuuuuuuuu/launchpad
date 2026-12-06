@@ -35,6 +35,9 @@ test('discovery advertises via both LAN adapters with .local hosts and releases 
   interfaces={wifi:[{family:'IPv4',internal:false,address:'192.168.31.10'}]};discovery.refresh();
   assert.ok(clients.slice(0,2).every(c=>c.destroyed&&c.stopped));
   assert.equal(discovery.list()[0].address,'http://192.168.31.10:43120');
+  info.transport={scheme:'https'};info.publicKey={kty:'EC',crv:'P-256',x:'A'.repeat(43),y:'A'.repeat(43)};discovery.refresh();
+  assert.equal(clients.at(-1).published.txt.scheme,'https');assert.equal(clients.at(-1).published.txt.keyx,info.publicKey.x);assert.deepEqual(discovery.list()[0].unverifiedIdentity,{id:info.id,publicKey:info.publicKey});
+  assert.equal(discovery.list()[0].address,'https://192.168.31.10:43120');
  }finally{discovery.close();}
  assert.ok(clients.every(c=>c.destroyed));
 });

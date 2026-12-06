@@ -1,0 +1,35 @@
+#lp-dark [data-pref-pane="license"] { box-sizing: border-box; padding: 28px; border: 0; border-radius: 0; background: transparent; }
+#lp-dark .lp-license-pane h2 { margin: 0 0 12px; font-size: 24px; font-weight: 500; }
+#lp-dark .lp-license-card { margin-top: 20px; padding: 22px; border: 1px solid var(--lp-line); border-radius: 14px; }
+#lp-dark .lp-license-card h3 { margin: 0 0 12px; font-size: 17px; font-weight: 500; }
+#lp-dark .lp-license-card .lp-note { line-height: 1.8; }
+#lp-dark .lp-license-details { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px 18px; margin: 20px 0; font-size: 14px; }
+#lp-dark .lp-license-details dt { color: var(--lp-sub); }
+#lp-dark .lp-license-details dd { margin: 0; overflow-wrap: anywhere; }
+#lp-dark .lp-license-details:empty { display: none; }
+#lp-dark .lp-license-rules { padding-left: 20px; color: var(--lp-sub); font-size: 13px; line-height: 1.9; }
+#lp-dark .lp-license-credential { box-sizing: border-box; width: 100%; margin-top: 10px; resize: vertical; padding: 12px; border: 1px solid var(--lp-line); border-radius: 10px; background: var(--lp-bg); color: var(--lp-text); font: 13px/1.6 monospace; }
+#lp-dark .lp-license-controller-id { overflow-wrap: anywhere; }
+#lp-dark .lp-account-actions { display:flex;flex-wrap:wrap;gap:10px;margin:14px 0; }
+#lp-dark .lp-account-form { display:grid;gap:14px;max-width:520px; }
+#lp-dark .lp-account-recovery { margin:18px 0;padding:16px;border:1px solid var(--lp-line);border-radius:10px; }
+#lp-dark .lp-account-recovery input:not([type="checkbox"]) { box-sizing:border-box;width:100%;min-width:0;margin:10px 0;font-family:monospace; }
+#lp-dark .lp-account-recovery button { margin:6px 8px 6px 0; }
+#lp-dark .lp-account-ack { display:flex;align-items:flex-start;gap:8px;margin:12px 0;font-size:13px;line-height:1.6; }
+#lp-dark .lp-account-device { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--lp-line); }
+#lp-dark .lp-account-device span { min-width:0;overflow-wrap:anywhere; }
+#lp-dark .lp-account-device button { flex-shrink:0; }
+@media (max-width: 600px) {
+  #lp-dark [data-pref-pane="license"] { padding: 16px; }
+  #lp-dark .lp-license-card { padding: 16px; }
+  #lp-dark .lp-license-details { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  #lp-dark .lp-license-details dd { margin-bottom: 9px; }
+}
+
+#lp-dark .lp-trustdetails summary { padding: 12px 0; cursor: pointer; }
+#lp-dark .lp-trustconfirmation { display: flex; align-items: center; gap: 8px; min-height: 44px; line-height: 1.5; }
+
+#lp-dark .lp-trustpin { display: block; overflow-wrap: anywhere; }
+
+#lp-dark .lp-release-card > .lp-localbutton { min-height: 44px; white-space: nowrap; }
+#lp-dark .lp-release-card .lp-account-actions > .lp-localbutton { min-height: 44px; white-space: nowrap; max-width: 100%; }

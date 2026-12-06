@@ -51,7 +51,7 @@ window.createLaunchpadFileHub=function(ctx){
    if(isDemo())return;await refreshOnline(force);
    if(force||Date.now()-lastSync>=15000){lastSync=Date.now();
      const hosts=devices().filter(d=>/^[a-f0-9]{24}$/.test(d.id)&&d.publicKey&&d.address);
-     for(const host of hosts){if(online(host.id)!==true||!caps.get(host.id)?.includes('fileMesh'))continue;try{await api('file-mesh/peers','POST',{peers:hosts.filter(d=>d.id!==host.id).map(d=>({id:d.id,name:(d.computerName||d.name).slice(0,80),address:d.address,publicKey:d.publicKey}))},host);}catch{}}
+     for(const host of hosts){if(online(host.id)!==true||!caps.get(host.id)?.includes('fileMesh'))continue;try{await api('file-mesh/peers','POST',{peers:hosts.filter(d=>d.id!==host.id).map(d=>({id:d.id,name:(d.computerName||d.name).slice(0,80),address:d.address,publicKey:d.publicKey,httpsRequired:d.httpsRequired===true}))},host);}catch{}}
    }
    await heartbeat();
  }
@@ -138,6 +138,18 @@ window.createLaunchpadFileHub=function(ctx){
   cancel(){epoch++;void shelf('purge').catch(()=>{});emit('已中断，平板未完成缓存已清理');},
   online,refreshOnline,localJobs:()=>localHistory.slice(-100).reverse().map(j=>({...j})),
   shelf,subscribe(fn){listeners.add(fn);fn(report);return()=>listeners.delete(fn);},
+  async exportText(name,text){return exclusive(async e=>{
+   await boot;guard(e);
+   if(typeof name!=='string'||!/^launchpad-workspace-(default|[a-f0-9]{32})\.json$/.test(name)||typeof text!=='string'||text.length>2*1024*1024)throw new Error('场景配置导出信息无效');
+   const bytes=new TextEncoder().encode(text);if(bytes.length>2*1024*1024)throw new Error('场景配置超过 2 MB');
+   const digest=new C.Hash().update(bytes).digest();let record,exportStarted=false;
+   try{
+    record=await shelf('begin',{name,size:bytes.length,sha256:digest});
+    for(let offset=0;offset<bytes.length;offset+=C.chunkSize){guard(e);const part=bytes.subarray(offset,offset+C.chunkSize),reply=await shelf('append',{id:record.id,offset,data:C.encode(part)});if(reply.offset!==offset+part.length)throw new Error('场景配置导出进度无效');}
+    guard(e);await shelf('finish',{id:record.id,sha256:digest});guard(e);exportStarted=true;
+    await shelf('export',{id:record.id});let cleanupPending=false;await shelf('remove',{id:record.id}).catch(()=>{cleanupPending=true;});return {ok:true,cleanupPending};
+   }catch(error){if(record&&!exportStarted)await shelf('remove',{id:record.id}).catch(()=>{});if(exportStarted)throw new Error('导出未确认，配置副本已保留在本机文件暂存，可稍后重试');throw error;}
+  });},
   get busy(){return working||manual;},get cancellable(){return !finalizing;},suspend,resume,
   async save(source,file){return exclusive(async e=>{await requireOnline([source]);const result=await saveFrom(source,file,undefined,e);emit('已主动保存到平板，可稍后发送');return result;});},
   sendLocal,

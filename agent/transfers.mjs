@@ -421,9 +421,12 @@ export async function createTransfers(
       }
       return { ok: true };
     },
-    close() {
+    async close() {
       clearInterval(collector);
       // Checkpoints are resumed after restart; collector expires them after 24 hours.
+      await Promise.allSettled([sharing, beginning]);
+      await Promise.allSettled([...uploads.values()].map(value => value.queue));
+      await saving.catch(() => {});
     },
   };
 }

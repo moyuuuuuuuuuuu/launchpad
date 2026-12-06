@@ -67,6 +67,11 @@ test('unreadable history is preserved instead of overwritten',async()=>temporary
 test('discovery accepts private IPv4 services and rejects invalid endpoints',()=>{
   const service={txt:{id:'a'.repeat(24),name:'Desktop',os:'mac',version:'0.3.0'},addresses:['fe80::1','192.168.1.40'],port:43120};
   assert.equal(serviceComputer(service).address,'http://192.168.1.40:43120');
+  assert.equal(serviceComputer({...service,txt:{...service.txt,scheme:'https'}}).address,'https://192.168.1.40:43120');
+  assert.equal(serviceComputer({...service,txt:{...service.txt,scheme:'ftp'}}),null);
+  const hinted=serviceComputer({...service,txt:{...service.txt,scheme:'https',keyx:'A'.repeat(43),keyy:'A'.repeat(43)}});assert.equal(hinted.publicKey,undefined);assert.equal(hinted.unverifiedIdentity.id,service.txt.id);assert.equal(hinted.unverifiedIdentity.publicKey.x,'A'.repeat(43));
+  assert.equal(serviceComputer({...service,txt:{...service.txt,scheme:'https',keyx:'bad',keyy:'bad'}}).unverifiedIdentity,undefined);
+  assert.equal(Connection.privateAddress('https://192.168.1.40:43120'),true);
   assert.equal(serviceComputer({...service,addresses:['8.8.8.8']}),null);
   assert.equal(serviceComputer({...service,port:99999}),null);
   assert.equal(serviceComputer({...service,txt:{id:'invalid'}}),null);

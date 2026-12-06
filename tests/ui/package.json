@@ -2,6 +2,12 @@
   "name": "launchpad-ui-checks",
   "license": "Apache-2.0",
   "private": true,
-  "scripts": {"test": "node check.cjs && node check.cjs --native && node check.cjs --ios && node desktop-files.cjs && node running-apps.cjs"},
-  "devDependencies": {"jsdom": "26.1.0"}
+  "scripts": {
+    "test:site": "node --test site-commercial.cjs",
+    "test:pro": "node --test ../integration/pro-entitlements.mjs",
+    "test": "node check.cjs && node check.cjs --native && node check.cjs --ios && node desktop-files.cjs && node --test desktop-security.cjs && node running-apps.cjs && node licensing.cjs && node license-transport.cjs && node native-tls.cjs && node --test secure-connection.cjs secure-connection-app.cjs && node --test account-client.cjs account-ui.cjs native-export.cjs releases.cjs state-guard.cjs ios-state.cjs && node workspaces.cjs && node templates.cjs && node scene-jobs.cjs && node --test wake-on-lan.cjs system-sort.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
 }

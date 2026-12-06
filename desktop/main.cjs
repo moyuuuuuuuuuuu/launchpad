@@ -13,28 +13,31 @@ const settingsPath = () => path.join(app.getPath('userData'), 'desktop-settings.
 let desktopSettings = { autoStart: false, keepAvailable: true };
 async function settings() { try { desktopSettings = { ...desktopSettings, ...JSON.parse(await fs.readFile(settingsPath(), 'utf8')) }; } catch {} }
 function addresses() {
+  if(!agent?.server.listening)return [];
   const result = [];
-  for (const list of Object.values(os.networkInterfaces())) for (const entry of list || []) if (entry.family === 'IPv4' && !entry.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(entry.address)) result.push('http://' + entry.address + ':' + port);
+  for (const list of Object.values(os.networkInterfaces())) for (const entry of list || []) if (entry.family === 'IPv4' && !entry.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(entry.address)) result.push((agent?.transport.scheme || 'http')+'://' + entry.address + ':' + port);
   return [...new Set(result)];
 }
 function trusted(event) { if (!window || event.sender !== window.webContents || !event.senderFrame?.url.startsWith('file://')) throw new Error('无效窗口请求'); }
 function snapshot() {
   const login = loginSettings();
   const running = !!agent?.server.listening;
-  return { keepAvailable:desktopSettings.keepAvailable !== false, keepingAwake:servicePower.active, version: app.getVersion(), running, error: serverError || launchError, discoveryError: agent?.discoveryError || '', lockAvailable, addresses: addresses(), port, pairCode: running ? agent.pairCode : '', pairExpiry: running ? agent.pairExpiry : 0, name:agent?.info().name || os.hostname(), os: process.platform, autoStart: login.openAtLogin, packaged: app.isPackaged, devices: agent?.listDevices() || [], fileTargets:agent?.fileMesh.targets()||[], fileJobs:agent?.fileMesh.list()||[], accessibility: process.platform === 'darwin' ? systemPreferences.isTrustedAccessibilityClient(false) : true };
+  const pairing = running ? agent.pairingSnapshot() : { code:'', expiresAt:0 };
+  const info=running?agent.info():null, computerTrust=info?.transport.scheme==='https'?{type:'launchpad-computer-trust',schema:1,id:info.id,publicKey:info.publicKey}:null;
+  return { computerTrust, transport:info?.transport || null, keepAvailable:desktopSettings.keepAvailable !== false, keepingAwake:servicePower.active, version: app.getVersion(), running, error: serverError || launchError || info?.transport.renewalError || info?.transport.peerSecurityError || '', discoveryError: agent?.discoveryError || '', lockAvailable, addresses: addresses(), port, pairCode: pairing.code, pairExpiry: pairing.expiresAt, name:agent?.info().name || os.hostname(), os: process.platform, autoStart: login.openAtLogin, packaged: app.isPackaged, devices: agent?.listDevices() || [], fileTargets:agent?.fileMesh.targets()||[], fileJobs:agent?.fileMesh.list()||[], accessibility: process.platform === 'darwin' ? systemPreferences.isTrustedAccessibilityClient(false) : true };
 }
-async function startServer() {
+async function startServer({repairClock=false}={}) {
   if (agent?.server.listening) return;
   try {
     const { createAgent } = await import(pathToFileURL(path.join(resources, 'agent/server.mjs')).href);
-    agent = await createAgent();
+    agent = await createAgent({version:app.getVersion(),transport:process.env.LAUNCHPAD_TRANSPORT,tlsRepairClock:repairClock===true});
     await new Promise((resolve, reject) => { agent.server.once('error', reject); agent.server.listen(port, process.env.LAUNCHPAD_HOST || '0.0.0.0', resolve); });
     serverError = '';
     servicePower.update(process.platform === 'darwin' && desktopSettings.keepAvailable !== false);
     agent.server.once('close', () => servicePower.update(false));
     const { getLockSupport } = await import(pathToFileURL(path.join(resources, 'agent/platform.mjs')).href);
     lockAvailable = await getLockSupport().catch(() => false);
-  } catch (error) { serverError = error.code === 'EADDRINUSE' ? `端口 ${port} 已被占用。请退出旧版命令行控制端，再点击重试。` : error.message; }
+  } catch (error) { await agent?.close().catch(()=>{}); serverError = error.code === 'EADDRINUSE' ? `端口 ${port} 已被占用。请退出旧版命令行控制端，再点击重试。` : error.message; }
 }
 function show() { if (!window) makeWindow(); window.show(); window.focus(); }
 function makeWindow() {
@@ -66,7 +69,7 @@ else {
   app.on('second-instance', show); app.on('activate', show);
   app.whenReady().then(async () => {
     await settings(); await startServer(); makeWindow();
-    for (const event of ['resume','unlock-screen']) powerMonitor.on(event, () => { agent?.refreshDiscovery(); setTimeout(() => agent?.refreshDiscovery(), 3000).unref(); });
+    for (const event of ['resume','unlock-screen']) powerMonitor.on(event, () => { void agent?.refreshTls().catch(()=>{}).finally(()=>agent?.refreshDiscovery()); setTimeout(() => agent?.refreshDiscovery(), 3000).unref(); });
     const filename = process.platform === 'darwin' ? 'trayTemplate.png' : 'tray.png';
     const image = nativeImage.createFromPath(path.join(__dirname, filename)); if (process.platform === 'darwin') image.setTemplateImage(true);
     tray = new Tray(image); tray.setToolTip('启动台控制端'); tray.on('click', show); updateTray();
@@ -76,7 +79,7 @@ else {
 }
 ipcMain.handle('desktop:state', async event => { trusted(event); await agent?.fileMesh.refreshTargets(); return snapshot(); });
 ipcMain.handle('desktop:renew', event => { trusted(event); agent?.renewPairing(); return snapshot(); });
-ipcMain.handle('desktop:retry', async event => { trusted(event); await startServer(); updateTray(); return snapshot(); });
+ipcMain.handle('desktop:retry', async event => { trusted(event); if(agent?.server.listening)await agent.refreshTls({repairClock:true}).catch(()=>{});else await startServer({repairClock:true}); updateTray(); return snapshot(); });
 ipcMain.handle('desktop:revoke', async (event, id) => { trusted(event); await agent?.revokeDevice(String(id)); return snapshot(); });
 ipcMain.handle('desktop:autoStart', async (event, value) => { trusted(event); return setAutoStart(!!value); });
 ipcMain.handle('desktop:copy', (event, text) => { trusted(event); if (typeof text !== 'string' || text.length > 1024) return; clipboard.writeText(text); });

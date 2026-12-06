@@ -4,13 +4,13 @@ import path from 'node:path';
 import {privateIPv4} from './discovery.mjs';
 
 export function meshAddress(value) {
-  try { const u=new URL(value); return u.protocol==='http:' && privateIPv4(u.hostname) && !u.username && !u.password && u.pathname==='/' && !u.search && !u.hash; } catch {return false;}
+  try { const u=new URL(value); return ['http:','https:'].includes(u.protocol) && privateIPv4(u.hostname) && !u.username && !u.password && u.pathname==='/' && !u.search && !u.hash; } catch {return false;}
 }
 const keyId=key=>JSON.stringify([key.kty,key.crv,key.x,key.y]);
 const fail=message=>{throw new Error(message);};
 const id=()=>randomBytes(12).toString('hex');
 const terminal=new Set(['done','cancelled']);
-export async function createFileMesh({dataDir, config, saveConfig, info, transfers, discover=()=>[], fetcher=fetch,now=Date.now}) {
+export async function createFileMesh({dataDir, config, saveConfig, info, transfers, discover=()=>[], fetcher=fetch,now=Date.now,peerTransport}) {
   config.filePeers ||= [];
   const disk=path.join(dataDir,'file-jobs.json');
   let jobs=[];
@@ -18,8 +18,10 @@ export async function createFileMesh({dataDir, config, saveConfig, info, transfe
   for(const job of jobs) if(!terminal.has(job.state)) {job.state=job.targetKind==='tablet'?'waiting-device':'waiting-relay';job.error='服务已重启，可重试直传或等待平板中转';}
   let saving=Promise.resolve(), registering=Promise.resolve(), receiving=Promise.resolve(), active=false, closed=false;
   const seen=new Map(), connections=new Map(), controllers=new Map(), activeTasks=new Map();
-  let checking,dispatching=Promise.resolve();
+  let checking,dispatching=Promise.resolve(),pumping;
   const ONLINE_TTL=10000;
+  const addressFor=peer=>{const address=discover().find(d=>d.id===peer.id)?.address||peer.address;return peerTransport?peerTransport.resolve(peer,address):address;};
+  const peerFetch=(peer,address,init)=>peerTransport?peerTransport.request(peer,address,init,{legacyFetch:fetcher}):fetcher(address,init);
   function presence(owner,input={}) {
     if(!config.devices.some(d=>d.id===owner))fail('平板授权已失效');
     if(!Array.isArray(input.onlinePeers)||input.onlinePeers.length>32)fail('在线设备列表无效');
@@ -29,6 +31,8 @@ export async function createFileMesh({dataDir, config, saveConfig, info, transfe
   }
   function touch(owner) {if(config.devices.some(d=>d.id===owner)){const old=controllers.get(owner);controllers.set(owner,{at:now(),peerAt:old?.peerAt||0,onlinePeers:old?.onlinePeers||new Map()});}}
   function availability(targetId,kind) {
+    if(kind==='computer'&&peerTransport){const peer=peers().find(p=>p.id===targetId);if(peer){try{addressFor(peer);}catch{return {online:false,connection:'offline',lastSeen:null};}}}
+
     if(kind==='tablet'){const heartbeat=controllers.get(targetId);return {online:!!heartbeat&&now()-heartbeat.at<ONLINE_TTL,connection:'tablet',lastSeen:heartbeat?.at||null};}
     const direct=connections.get(targetId),reachable=direct?.online&&now()-direct.at<ONLINE_TTL;
     const relay=peers().find(p=>p.id===targetId)?.owners.some(owner=>{const heartbeat=controllers.get(owner);return config.devices.some(d=>d.id===owner)&&heartbeat&&now()-(heartbeat.onlinePeers.get(targetId)||0)<ONLINE_TTL;});
@@ -36,10 +40,10 @@ export async function createFileMesh({dataDir, config, saveConfig, info, transfe
   }
   async function probe(peer) {
     try {
-      const address=discover().find(d=>d.id===peer.id)?.address||peer.address;
+      const address=addressFor(peer);
       if(!meshAddress(address))throw new Error('电脑地址无效');
       const challenge=randomBytes(32).toString('hex');
-      const response=await fetcher(address+'/api/info?challenge='+challenge,{redirect:'error',signal:AbortSignal.timeout(1500)});
+      const response=await peerFetch(peer,address+'/api/info?challenge='+challenge,{redirect:'error',signal:AbortSignal.timeout(1500)});
       if(!response.ok)throw new Error('电脑无法连接');
       const data=await response.json();
       const verified=data.id===peer.id && data.capabilities?.includes('fileMesh') && typeof data.proof==='string' && verify('sha256',Buffer.from('launchpad:'+peer.id+':'+challenge),{key:createPublicKey({key:peer.publicKey,format:'jwk'}),dsaEncoding:'ieee-p1363'},Buffer.from(data.proof,'base64'));
@@ -62,7 +66,7 @@ export async function createFileMesh({dataDir, config, saveConfig, info, transfe
   const save=()=>{if(closed)return saving.catch(()=>{});const snapshot=JSON.stringify(jobs); saving=saving.catch(()=>{}).then(async()=>{await writeFile(disk+'.tmp',snapshot,{mode:0o600});await rename(disk+'.tmp',disk);});return saving;};
   const peers=()=>config.filePeers.filter(p=>p.owners.some(owner=>config.devices.some(d=>d.id===owner)));
   function targets() {
-    return [...peers().map(p=>({id:p.id,name:p.name,kind:'computer',...availability(p.id,'computer'),address:discover().find(d=>d.id===p.id)?.address||p.address})),...config.devices.map(d=>({id:d.id,name:d.name,kind:'tablet',...availability(d.id,'tablet')}))];
+    return [...peers().map(p=>({id:p.id,name:p.name,kind:'computer',...availability(p.id,'computer'),address:(()=>{try{return addressFor(p);}catch{return p.address;}})()})),...config.devices.map(d=>({id:d.id,name:d.name,kind:'tablet',...availability(d.id,'tablet')}))];
   }
   const visible=(job,owner)=>!owner || job.targetKind==='tablet'&&job.targetId===owner || peers().some(p=>p.id===job.targetId&&p.owners.includes(owner));
   function list(owner) {for(const j of jobs)if(!terminal.has(j.state)&&Date.now()-Date.parse(j.at)>86400000){j.state='failed';j.error='发送副本已过期，请重新选择文件';}for(const j of jobs)if(j.state==='relaying'&&Date.now()-(j.relayAt||0)>60000){j.state='waiting-relay';delete j.relayOwner;}return jobs.filter(j=>visible(j,owner)).slice(-200).reverse().map(j=>({...j}));}
@@ -74,7 +78,10 @@ export async function createFileMesh({dataDir, config, saveConfig, info, transfe
         try {if(p.publicKey.kty!=='EC'||p.publicKey.crv!=='P-256'||p.publicKey.d)throw 0;createPublicKey({key:p.publicKey,format:'jwk'});}catch{fail('电脑身份无效');}
         const old=config.filePeers.find(x=>x.id===p.id);
         if(old&&keyId(old.publicKey)!==keyId(p.publicKey))fail('电脑身份发生变化，请先移除旧设备');
-        return {id:p.id,name:p.name,address:p.address,publicKey:p.publicKey};
+        if(p.httpsRequired!==undefined&&typeof p.httpsRequired!=='boolean')fail('电脑连接要求无效');
+        const httpsRequired=p.httpsRequired===true||old?.httpsRequired===true||p.address.startsWith('https://')||old?.address?.startsWith('https://');
+        const address=peerTransport?peerTransport.resolve({...p,address:old?.address||p.address,httpsRequired},p.address):p.address;
+        return {id:p.id,name:p.name,address,publicKey:p.publicKey,...(httpsRequired?{httpsRequired:true}:{})};
       });
       const next=config.filePeers.map(p=>({...p,owners:p.owners.filter(x=>x!==owner)}));
       for(const p of validated) {const old=next.find(x=>x.id===p.id);if(old){Object.assign(old,p);old.owners.push(owner);}else next.push({...p,owners:[owner]});}
@@ -84,10 +91,10 @@ export async function createFileMesh({dataDir, config, saveConfig, info, transfe
   const signature=value=>sign('sha256',Buffer.from(JSON.stringify(value)),config.identityKey).toString('base64');
   const verifyWith=(key,value,proof)=>{try{return typeof proof==='string'&&verify('sha256',Buffer.from(JSON.stringify(value)),createPublicKey({key,format:'jwk'}),Buffer.from(proof,'base64'));}catch{return false;}};
   async function remote(peer,op,input,signal) {
-    const address=discover().find(d=>d.id===peer.id)?.address||peer.address;
+    const address=addressFor(peer);
     if(!meshAddress(address))fail('目标电脑地址无效');
     const message={from:config.id,to:peer.id,nonce:id(),at:Date.now(),op,input};
-    const response=await fetcher(address+'/api/file-peer',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({...message,signature:signature(message)}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(['begin','finish'].includes(op)?300000:15000)]):AbortSignal.timeout(['begin','finish'].includes(op)?300000:15000)});
+    const response=await peerFetch(peer,address+'/api/file-peer',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({...message,signature:signature(message)}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(['begin','finish'].includes(op)?300000:15000)]):AbortSignal.timeout(['begin','finish'].includes(op)?300000:15000)});
     if(!response.ok){const data=await response.json().catch(()=>({}));throw Object.assign(new Error(data.error||'目标电脑拒绝接收文件'),{remoteFailure:true});}
     const envelope=await response.json(), {signature:proof,...signed}=envelope;
     if(signed.request!==message.nonce||signed.from!==peer.id||!verifyWith(peer.publicKey,signed,proof))throw Object.assign(new Error('目标电脑身份校验失败'),{remoteFailure:true});
@@ -161,9 +168,14 @@ export async function createFileMesh({dataDir, config, saveConfig, info, transfe
       }
     } finally {activeTasks.delete(job.id);await save();}
   }
-  async function pump() {
+  async function runPump() {
     if(active||closed)return;active=true;
     try{while(!closed){const batch=jobs.filter(j=>j.state==='queued').slice(0,3);if(!batch.length)break;await Promise.all(batch.map(async job=>{try{await run(job);}catch(e){job.state='failed';job.error=e.message;await save();}}));}}finally{active=false;}
+  }
+  function pump() {
+    if(active||closed)return pumping||Promise.resolve();
+    const task=runPump();pumping=task;
+    return task.finally(()=>{if(pumping===task)pumping=undefined;});
   }
   async function sendBatch(fileIds,targetIds,owner,requestId) {
     if(!Array.isArray(fileIds)||!fileIds.length||fileIds.length>10||!Array.isArray(targetIds)||!targetIds.length||targetIds.length>32)fail('请选择 1–10 个文件和 1–32 个目标');
@@ -205,5 +217,5 @@ export async function createFileMesh({dataDir, config, saveConfig, info, transfe
     await save();if(action==='retry')void pump();return {...job};
   }
   const retryTimer=setInterval(()=>{void refreshTargets().then(()=>{for(const j of jobs)if(['waiting-relay','offline'].includes(j.state)&&Date.now()-(j.lastAttempt||Date.parse(j.at))>30000&&availability(j.targetId,j.targetKind).online){j.state='queued';j.lastAttempt=Date.now();}void pump();}).catch(()=>{});},5000);retryTimer.unref();
-  return {register,targets,refreshTargets,presence,touch,list,send,fileInUse:fileId=>jobs.some(j=>j.file.id===fileId&&!terminal.has(j.state)),update,handle,relay,async revoke(owner){await register(owner,[]);for(const [jobId,controller] of activeTasks){const job=jobs.find(j=>j.id===jobId);if(job&&!peers().some(p=>p.id===job.targetId)){job.state='failed';job.error='目标已解除绑定，传输已停止';controller.abort();}}},close(){closed=true;for(const controller of activeTasks.values())controller.abort();clearInterval(retryTimer);},};
+  return {register,targets,refreshTargets,presence,touch,list,send,fileInUse:fileId=>jobs.some(j=>j.file.id===fileId&&!terminal.has(j.state)),update,handle,relay,async revoke(owner){await register(owner,[]);for(const [jobId,controller] of activeTasks){const job=jobs.find(j=>j.id===jobId);if(job&&!peers().some(p=>p.id===job.targetId)){job.state='failed';job.error='目标已解除绑定，传输已停止';controller.abort();}}},async close(){closed=true;for(const controller of activeTasks.values())controller.abort();clearInterval(retryTimer);await Promise.allSettled([pumping,checking,registering,receiving,dispatching]);await saving.catch(()=>{});},};
 }

@@ -1,0 +1,56 @@
+name: launchpad-licensing-staging
+services:
+  init:
+    image: ${LAUNCHPAD_IMAGE:?Set the verified local service image}
+    pull_policy: never
+    entrypoint: ["node", "deploy/licensing/init-development.mjs", "--development"]
+    environment:
+      LAUNCHPAD_ISSUER: ${LAUNCHPAD_ISSUER:?Set the intended HTTPS issuer}
+    volumes:
+      - config:/config
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    network_mode: none
+    restart: "no"
+  licensing:
+    image: ${LAUNCHPAD_IMAGE:?Set the verified local service image}
+    pull_policy: never
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      LAUNCHPAD_LICENSE_CONFIG: /config/service.json
+      LAUNCHPAD_OPERATOR_ENABLED: "1"
+    volumes:
+      - config:/config:ro
+      - data:/data
+    ports:
+      - "127.0.0.1:18096:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 64
+    restart: unless-stopped
+    stop_grace_period: 45s
+  edge:
+    image: ${LAUNCHPAD_EDGE_IMAGE:?Set the verified local edge image}
+    pull_policy: never
+    depends_on:
+      licensing:
+        condition: service_healthy
+    network_mode: service:licensing
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 64
+    restart: unless-stopped
+volumes:
+  config:
+    name: launchpad-licensing-staging-config
+  data:
+    name: launchpad-licensing-staging-data

@@ -2,27 +2,29 @@
 
 把闲置 Android 平板变成电脑控制台：点开应用、切换窗口、控制声音，让一连串操作变成一次点击。支持 Windows / macOS，平板界面离线可用。
 
-[官网与下载](https://moyuuuuuuuuuuu.github.io/launchpad/) · [下载 0.4.6 Beta](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.1) · [更新说明](RELEASE-0.4.6-beta.1.md) · [使用指南](docs/USAGE.md)
+[官网与下载](https://moyuuuuuuuuuuu.github.io/launchpad/) · [下载 0.4.6 Beta](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.2) · [更新说明](RELEASE-0.4.6-beta.2.md) · [使用指南](docs/USAGE.md)
 
 ![启动台深色首页：应用卡片、系统操作、媒体与音量控制](docs/images/home-dark.jpg)
 
-*当前版本实际截图，使用演示设备与应用数据。*
+*较早 Beta 的界面截图，使用演示数据；新版布局和部分名称已有调整。*
 
 ## 可以做什么
 
 - **应用启动与切换**：Windows / Mac 多设备管理，应用卡片单行横向滑动，长按拖拽排序。
-- **一键场景**：组合打开应用、系统操作和声音设置，支持跨电脑编排、暂停与重试。
+- **场景与快捷流程**：按使用场景组织应用和外观；点击运行才执行流程，支持跨电脑编排、暂停与重试。
 - **系统与声音控制**：锁屏、截图、显示桌面、媒体控制、音量及输入 / 输出设备切换。
 - **内容传递**：双向文字剪贴板、文件传输、网站与文件夹快捷入口。
+- **账户与 Pro 测试**：邮箱注册登录，支持手动授予的订阅激活与账户资料导出；模板部署与电脑后台执行使用 Pro，购买和正式版试用尚未开放。
+- **开机与排序**：按电脑配置局域网唤醒，系统操作支持拖拽排序。实际唤醒能力取决于电脑硬件和系统设置。
 - **个性化界面**：深浅主题、背景动效、自定义图片与视频屏保，切换条可放底部或两侧。
 
 ## 下载与上手
 
 | 平台 | 安装包 |
 | --- | --- |
-| Android 8.0+ | [0.4.6 Beta APK · 原版覆盖升级](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.1/launchpad-0.4.6-beta.1-android.apk) |
-| Windows x64 | [0.4.6 Beta EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.1/launchpad-companion-0.4.6-beta.1-windows-x64-setup.exe) |
-| macOS 13+ · Apple 芯片 | [0.4.6 Beta DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.1/launchpad-companion-0.4.6-beta.1-mac-arm64.dmg) |
+| Android 8.0+ | [0.4.6 Beta APK · 原版覆盖升级](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-0.4.6-beta.2-android.apk) |
+| Windows x64 | [0.4.6 Beta EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-windows-x64-setup.exe) |
+| macOS 13+ · Apple 芯片 | [0.4.6 Beta DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-mac-arm64.dmg) |
 
 1. 电脑安装并打开控制端，平板安装 APK。
 2. 两端接入同一局域网，在平板新增设备，输入电脑端六位配对码；也可手动填写电脑地址。

@@ -1,0 +1,21 @@
+#lp-dark [data-pref-pane="templates"] { padding: 28px; box-sizing: border-box; border: 0; border-radius: 0; background: transparent; }
+#lp-dark .lp-templates-pane h2 { margin: 0 0 12px; font-size: 24px; font-weight: 500; }
+#lp-dark .lp-templates-pane .lp-note { line-height: 1.8; }
+#lp-dark .lp-template-catalog { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 16px; margin-top: 24px; }
+#lp-dark .lp-template-card, #lp-dark .lp-template-wizard { border: 1px solid var(--lp-line); border-radius: 14px; padding: 20px; }
+#lp-dark .lp-template-card h3, #lp-dark .lp-template-wizard h3 { margin: 0 0 14px; font-size: 17px; font-weight: 500; }
+#lp-dark .lp-template-wizard { margin-top: 24px; }
+#lp-dark .lp-template-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 16px; margin: 20px 0; align-items: start; }
+#lp-dark .lp-template-fields .lp-field { margin: 0; }
+#lp-dark .lp-template-wizard input:not([type="checkbox"]), #lp-dark .lp-template-wizard select { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 10px 12px; background: var(--lp-bg); color: var(--lp-text); border: 1px solid var(--lp-line); border-radius: 9px; font: inherit; font-size: 14px; }
+#lp-dark .lp-template-wizard input[type="checkbox"] { width: 18px; height: 18px; margin: 12px 0; }
+#lp-dark .lp-template-register { border-block: 1px solid var(--lp-line); margin: 24px 0; padding: 16px 0; }
+#lp-dark .lp-template-register summary { cursor: pointer; font-size: 14px; margin-bottom: 14px; }
+#lp-dark .lp-template-register .lp-field { margin-top: 14px; }
+#lp-dark .lp-template-preview { border-top: 1px solid var(--lp-line); padding-top: 20px; margin-top: 24px; }
+#lp-dark .lp-template-preview ol { padding-left: 24px; line-height: 1.9; font-size: 14px; overflow-wrap: anywhere; }
+#lp-dark .lp-template-success { font-size: 14px; line-height: 1.8; }
+@media(max-width:600px) {
+  #lp-dark [data-pref-pane="templates"] { padding: 16px; }
+  #lp-dark .lp-template-card, #lp-dark .lp-template-wizard { padding: 16px; }
+}

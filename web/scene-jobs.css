@@ -1,0 +1,21 @@
+#lp-dark [data-pref-pane="scene-jobs"] { padding:28px; box-sizing:border-box; }
+#lp-dark .lp-jobs-pane h2 { margin:0 0 12px; font-size:24px; font-weight:500; }
+#lp-dark .lp-jobs-pane h3 { margin:0 0 16px; font-size:18px; font-weight:500; }
+#lp-dark .lp-jobs-pane h4 { margin:0 0 10px; font-size:16px; font-weight:500; }
+#lp-dark .lp-jobs-pane .lp-note { line-height:1.8; }
+#lp-dark .lp-jobs-picker { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:16px; margin:24px 0; }
+#lp-dark .lp-jobs-pane .lp-field { margin:0; }
+#lp-dark .lp-jobs-picker select { width:100%; min-width:0; padding:12px; min-height:44px; box-sizing:border-box; border:1px solid var(--lp-line); border-radius:9px; background:var(--lp-bg); color:var(--lp-text); font:inherit; font-size:14px; }
+#lp-dark .lp-job-preview, #lp-dark .lp-job-pending, #lp-dark .lp-job-card { padding:20px; margin-top:20px; border:1px solid var(--lp-line); border-radius:14px; overflow-wrap:anywhere; }
+#lp-dark .lp-job-preview ol, #lp-dark .lp-job-card ol { padding-left:22px; line-height:1.9; font-size:14px; }
+#lp-dark .lp-job-preview label { display:flex; flex-direction:row; justify-content:flex-start; align-items:center; gap:12px; min-height:44px; margin:16px 0 !important; text-align:left; }
+#lp-dark .lp-job-preview input[type="checkbox"] { width:20px; height:20px; flex-shrink:0; margin:0; }
+#lp-dark .lp-job-pending button { margin:8px 8px 0 0; }
+#lp-dark .lp-job-history-head { display:flex; gap:16px; justify-content:space-between; align-items:center; flex-wrap:wrap; margin-top:32px; }
+#lp-dark .lp-job-history-head h3 { margin:0; }
+#lp-dark .lp-job-host { margin-top:24px; }
+#lp-dark .lp-job-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+#lp-dark .lp-job-archives { padding:16px 0; }
+#lp-dark .lp-job-archive-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:10px 0; font-size:13px; }
+#lp-dark .lp-job-status { color:var(--lp-muted); font-size:14px; }
+@media(max-width:600px) { #lp-dark [data-pref-pane="scene-jobs"] { padding:16px; } #lp-dark .lp-job-preview, #lp-dark .lp-job-pending, #lp-dark .lp-job-card { padding:16px; } }

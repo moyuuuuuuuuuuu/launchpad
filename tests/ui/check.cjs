@@ -26,6 +26,8 @@ const phoneMedia = { matches: false, listeners: [], addEventListener(_, listener
 w.matchMedia = (query) => query.includes('prefers-color-scheme') ? themeMedia : query.includes('max-width: 700px') ? phoneMedia : ({ matches: false, addEventListener() {} });
 w.structuredClone = structuredClone;
 w.scrollTo = () => {};
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+w.HTMLDialogElement.prototype.close=function(){this.open=false;};
 w.createAtmosphere = () => ({ invalidate() {} });
 w.HTMLMediaElement.prototype.pause = () => {};
 w.HTMLMediaElement.prototype.play = () => Promise.resolve();
@@ -112,9 +114,11 @@ if (process.argv.includes('--ios')) {
   w.webkit = {messageHandlers:{launchpad:{postMessage: data => {
     if (data.op === 'request') return adapter.request(data.id,data.method,data.address,data.token,data.body);
     if (data.op === 'save') return adapter.saveState(data.value);
+    if (data.op === 'saveConfirmed') { adapter.saveState(data.value); return queueMicrotask(()=>w.IOSLocal.resolve(data.id,{ok:true})); }
     if (data.op === 'screen') return adapter.screenPolicy(data.awake,data.direction,data.dim);
     if (data.op === 'shelf') return queueMicrotask(()=>w.NativeTransport.resolve(data.id, data.operation==='list'?{files:[]}:{ok:true}));
     if (data.op === 'verify') return queueMicrotask(()=>w.IOSLocal.resolve(data.id,{valid:false}));
+    if (data.op === 'licenseAccount') return queueMicrotask(()=>w.IOSLocal.resolve(data.id,{schema:1,configured:false,serviceOrigin:null,version:'0.4.6-beta.1',publicKeys:{}}));
     if (data.op === 'discover') return queueMicrotask(()=>w.NativeTransport.resolve(data.id,{computers:[]}));
   }}}};
   w.eval(fs.readFileSync(base + '../ios/IOSBridge.js','utf8'));
@@ -125,6 +129,7 @@ for (const file of [
   "preferences.js",
   "power-policy.js",
   "connection.js",
+  "secure-connection.js",
   "volume-sync.js",
   "scene-runner.js",
   "transfer-core.js",
@@ -133,6 +138,24 @@ for (const file of [
   "file-ui.js",
   "features.js",
   "running-apps.js",
+  "template-core.js",
+  "templates.js",
+  "workspace-core.js",
+  "workspaces.js",
+  "license-core.js",
+  "license-transport.js",
+  "licensing.js",
+  "account-client.js",
+  "native-export.js",
+  "account-ui.js",
+  "release-core.js",
+  "release-client.js",
+  "release-ui.js",
+  "scene-jobs.js",
+  "mobile-layout.js",
+  "system-sort.js",
+  "wake-on-lan.js",
+  "wake-ui.js",
   "app.js",
 ]) {
   w.eval(fs.readFileSync(base + file, "utf8"));
@@ -157,6 +180,35 @@ const wait = () => new Promise((r) => setImmediate(r));
 (async () => {
   await wait();
   assert.ok($(".sf-home"));
+  assert.equal($('#lp-dark').dataset.mobileLayout, 'true');
+  const operationOrder=()=>all('.sf-tools>.lp-system-slot').map(slot=>slot.dataset.systemId);
+  const beforeSystemOrder=operationOrder(),beforeSystemActions=calls.filter(c=>new URL(c.url).pathname==='/api/action').length;
+  const lockButton=$('.lp-system-slot[data-system-id="lock"] button');
+  lockButton.dispatchEvent(new w.KeyboardEvent('keydown',{altKey:true,key:'ArrowRight',bubbles:true}));
+  assert.notDeepEqual(operationOrder(),beforeSystemOrder);
+  await wait(); // iOS acknowledges native storage before exposing a saved snapshot.
+  const savedSystemOrder=JSON.parse(w.localStorage.getItem('launchpad-state'));
+  assert.deepEqual(savedSystemOrder.systemActionOrder,operationOrder());
+  assert.deepEqual(savedSystemOrder.workspaceState.items.find(item=>item.id===savedSystemOrder.workspaceState.activeId).configuration.systemActionOrder,operationOrder());
+  lockButton.dispatchEvent(new w.KeyboardEvent('keydown',{altKey:true,key:'ArrowLeft',bubbles:true}));
+  assert.deepEqual(operationOrder(),beforeSystemOrder);
+  assert.equal(calls.filter(c=>new URL(c.url).pathname==='/api/action').length,beforeSystemActions);
+
+  const beforeNavigation=calls.filter(c=>new URL(c.url).pathname==='/api/action').length;
+  $('.lp-mobile-nav button:nth-child(2)').click();
+  assert.equal($('#lp-dark').dataset.view,'scenes');
+  assert.equal($('.lp-scene-navigation select').options.length,1);
+  $('.lp-mobile-nav button:nth-child(1)').click();
+  assert.equal($('#lp-dark').dataset.view,'home');
+  assert.equal(calls.filter(c=>new URL(c.url).pathname==='/api/action').length,beforeNavigation,'navigation does not perform remote actions');
+  $('.lp-mobile-more').click();
+  assert.equal($('.lp-mobile-more-dialog').open,true);
+  w.launchpadBack();assert.equal($('.lp-mobile-more-dialog').open,false);
+  $('.lp-mobile-app-manage').click();
+  assert.equal($('.lp-managebody').hidden,false);
+  assert.equal(all('.lp-managelist .lp-managerow').length,2);
+  assert(all('.lp-managelist .lp-managerow').every(row=>row.textContent.includes('移除')));
+  $('.lp-close').click();
   assert.equal($('#lp-dark').dataset.background, 'meteor', 'legacy backgrounds migrate to the Figma presets');
   assert.equal($('#lp-dark').dataset.surface, 'frosted', 'legacy materials migrate without dropping other preferences');
   const shutdownRequests = () => calls.filter(c => new URL(c.url).pathname === '/api/action' && JSON.parse(c.opts.body).action === 'shutdown');
@@ -252,6 +304,7 @@ const wait = () => new Promise((r) => setImmediate(r));
   assert.deepEqual(appOrder(), ['a','c','d','b'], 'holding then dragging reorders apps');
   assert.equal($('.lp-app-drag-layer'), null, 'releasing removes the lifted card');
   assert.equal($('.lp-apps').scrollLeft, 160, 'sorting preserves the horizontal scroll position');
+  await wait();
   assert.deepEqual(JSON.parse(w.localStorage.getItem('launchpad-state')).devices[0].apps.map(a => a.id), appOrder());
   assert.equal(launchCount(), launchesBeforeDrag, 'releasing a drag never launches an app');
   source = $('.lp-app-shell .lp-pad');
@@ -327,12 +380,13 @@ const wait = () => new Promise((r) => setImmediate(r));
   pointer(source, 'pointermove', 180, 20);
   pointer(source, 'pointerup', 180, 20);
   assert.deepEqual(appOrder(), ['d','a','b','c'], 'offline devices can still reorder local shortcuts');
+  await wait();
   assert.deepEqual(JSON.parse(w.localStorage.getItem('launchpad-state')).devices[1].apps, []);
   w.fetch = onlineFetch;
   $('.lp-device[data-device="host-win"]').click(); await wait();
   $('.lp-device[data-device="host-mac"]').click(); await wait();
   $('.sf-scene-manage').click();
-  clickText(".sf-page button", "新建场景");
+  clickText(".sf-page button", "新建快捷流程");
   $(".sf-scene-name").value = "Cross device";
   clickText(".sf-page button", "添加操作");
   await wait();
@@ -348,13 +402,14 @@ const wait = () => new Promise((r) => setImmediate(r));
   selects[1].value = "wake";
   selects[1].dispatchEvent(new w.Event("change"));
   clickText(".sf-dialog button", "加入步骤");
-  clickText(".sf-page button", "保存场景");
+  clickText(".sf-page button", "保存快捷流程");
   assert.equal(all(".sf-home .sf-scene-shortcut").length, 1);
   assert.equal(all(".sf-home .sf-scene").length, 0);
-  assert.equal($(".sf-home .sf-scene-shortcut").getAttribute('aria-label'), '运行场景：Cross device');
+  assert.equal($(".sf-home .sf-scene-shortcut").getAttribute('aria-label'), '运行快捷流程：Cross device');
   assert.equal($('.sf-scene-toggle').getAttribute('aria-expanded'), 'false');
   $('.sf-scene-toggle').click();
   assert.equal($('.sf-scene-toggle').getAttribute('aria-expanded'), 'true');
+  await wait();
   assert.equal(JSON.parse(w.localStorage.getItem('launchpad-state')).mobileScenesExpanded, true);
   $('.sf-scene-toggle').click();
   assert.equal($('.sf-home').dataset.expanded, 'false');
@@ -386,6 +441,7 @@ const wait = () => new Promise((r) => setImmediate(r));
   $('[data-switch-position="right"]').click();
   assert.equal($('#lp-dark').dataset.switcherPosition, 'right');
   assert.match($('.sf-switch-pad').getAttribute('aria-label'), /上下/);
+  await wait();
   assert.equal(JSON.parse(w.localStorage.getItem('launchpad-state')).switcherPosition, 'right');
   assert.equal($('[data-switch-position="right"]').getAttribute('aria-pressed'), 'true');
   $('[data-switch-position="bottom"]').click();
@@ -403,6 +459,7 @@ const wait = () => new Promise((r) => setImmediate(r));
   assert.equal($('#lp-dark').dataset.theme, 'light');
   assert.equal($('.lp-theme').value, 'light', 'drawer theme and display settings stay synchronized');
   assert.equal($('[data-theme-choice="light"]').getAttribute('aria-pressed'), 'true');
+  await wait();
   const appearanceState = JSON.parse(w.localStorage.getItem('launchpad-state'));
   assert.equal(appearanceState.background, 'orbit');
   assert.equal(appearanceState.backgroundMask, 'gradient');
@@ -442,6 +499,7 @@ const wait = () => new Promise((r) => setImmediate(r));
   $('.lp-dim-number').dispatchEvent(new w.Event('change'));
   assert.equal($('.lp-dim').value, '73');
   assert.equal($('.lp-dim-value').textContent, '73%');
+  await wait();
   assert.equal(JSON.parse(w.localStorage.getItem('launchpad-state')).dim, 73);
   $('.lp-sleepbutton').click();
   if (w.LaunchpadNative) {
@@ -476,6 +534,35 @@ const wait = () => new Promise((r) => setImmediate(r));
   assert.equal(w.document.activeElement.id, 'lp-dialogtitle', 'modal focus is ready immediately');
   w.document.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', {key:'Escape',bubbles:true}));
   assert.equal($('.lp-overlay').hidden, true, 'Escape closes a newly opened modal without a focus timer race');
+  $('.lp-brand').click();
+  const beforeRemoval=all('.lp-apps>.lp-app-shell').length;
+  assert(beforeRemoval>0);
+  $('.lp-mobile-app-manage').click();
+  const removeLast=all('.lp-managelist .lp-managerow').at(-1);
+  [...removeLast.querySelectorAll('button')].find(b=>b.textContent==='移除').click();
+  assert.equal(all('.lp-apps>.lp-app-shell').length,beforeRemoval-1);
+  assert.equal(all('.lp-managelist .lp-managerow').length,beforeRemoval-1);
+  assert(calls.every(c=>!new URL(c.url).pathname.includes('uninstall')),'removing a shortcut cannot uninstall the computer application');
+  $('.lp-close').click();
+  await wait(); // Finish preceding real edits before measuring demo isolation.
+  const beforeDemo = w.localStorage.getItem('launchpad-state');
+  $('.lp-enterdemo').click();
+  $('.lp-theme').value = 'light'; $('.lp-theme').dispatchEvent(new w.Event('change'));
+  assert.equal(w.localStorage.getItem('launchpad-state'), beforeDemo, 'demo edits never overwrite saved real configuration or pairing');
+  assert.equal($('.lp-workspace-selector').options.length, 1, 'demo starts an isolated default workspace');
+  $('.lp-workspace-rail button').click();
+  $('[aria-label="新场景名称"]').value = '演示工作';
+  all('.lp-workspace-create button').find(button => button.textContent === '新建空白场景').click();
+  for (let i = 0; i < 40; i++) await Promise.resolve();
+  assert.equal($('.lp-workspace-selector').options.length, 2, 'demo workspace can be created');
+  $('.lp-brand').click();
+  const workspaceSelector = $('.lp-workspace-selector');
+  workspaceSelector.value = [...workspaceSelector.options].find(option => option.textContent === '演示工作').value;
+  workspaceSelector.dispatchEvent(new w.Event('change'));
+  for (let i = 0; i < 40; i++) await Promise.resolve();
+  assert.equal($('#lp-dark').dataset.view, 'home', 'switching from the home selector stays on the home screen');
+  assert.equal(workspaceSelector.selectedOptions[0].textContent, '演示工作');
+  assert.equal(w.localStorage.getItem('launchpad-state'), beforeDemo, 'demo workspaces do not overwrite saved real state');
   assert.deepEqual(errors, []);
   console.log(
     "UI checks passed: boot, multi-select, sorting, scene editor, compact shortcuts, cross-device routing, dock preferences, saver brightness and theme locking.",

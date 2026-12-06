@@ -6,7 +6,10 @@ const lanIPv4 = value => privateIPv4(value) && !value.startsWith('127.');
 export function serviceComputer(service) {
   const txt = service.txt || {}, address = service.addresses?.find(lanIPv4);
   if (!address || !/^[a-f0-9]{24}$/.test(String(txt.id)) || !Number.isInteger(service.port) || service.port < 1 || service.port > 65535) return null;
-  return { id: String(txt.id), name: String(txt.name || service.name).slice(0,80), os: txt.os === 'mac' ? 'mac' : 'windows', version: String(txt.version || ''), address: 'http://' + address + ':' + service.port };
+  const scheme=txt.scheme === undefined ? 'http' : String(txt.scheme);
+  if(!['http','https'].includes(scheme))return null;
+  const unverifiedIdentity=scheme==='https'&&/^[A-Za-z0-9_-]{43}$/.test(String(txt.keyx||''))&&/^[A-Za-z0-9_-]{43}$/.test(String(txt.keyy||''))?{id:String(txt.id),publicKey:{kty:'EC',crv:'P-256',x:String(txt.keyx),y:String(txt.keyy)}}:undefined;
+  return { id: String(txt.id), name: String(txt.name || service.name).slice(0,80), os: txt.os === 'mac' ? 'mac' : 'windows', version: String(txt.version || ''), address: scheme+'://' + address + ':' + service.port,...(unverifiedIdentity?{unverifiedIdentity}:{}) };
 }
 export function createDiscovery(info, port, onError = () => {}, dependencies = {}) {
   const BonjourClient = dependencies.Bonjour || Bonjour;
@@ -33,7 +36,7 @@ export function createDiscovery(info, port, onError = () => {}, dependencies = {
         channel.bonjour.server?.mdns.on('warning', error => {channel.error=error.message;report();});
         // Windows hostnames often omit .local. Android NSD requires a resolvable mDNS target.
         // Each socket sends on its own adapter instead of relying on Windows' default multicast route.
-        channel.service = channel.bonjour.publish({ name:'Launchpad-' + info.id, host:'launchpad-' + info.id + '.local', type:serviceType, port, probe:false, disableIPv6:true, txt:{id:info.id,name:info.name,os:info.os,version:info.version,addresses:signature.slice(0,220)} });
+        channel.service = channel.bonjour.publish({ name:'Launchpad-' + info.id, host:'launchpad-' + info.id + '.local', type:serviceType, port, probe:false, disableIPv6:true, txt:{id:info.id,name:info.name,os:info.os,version:info.version,scheme:info.transport?.scheme || 'http',...(info.transport?.scheme==='https'?{keyx:info.publicKey?.x || '',keyy:info.publicKey?.y || ''}:{}),addresses:signature.slice(0,220)} });
         channel.service.on('error', error => {channel.error = error.message; report();});
         channel.service.on('up', () => {channel.error = ''; report();});
         channel.browser = channel.bonjour.find({type:serviceType}, item => {const computer=serviceComputer(item);if(computer)channel.found.set(computer.id,computer);});
@@ -47,7 +50,7 @@ export function createDiscovery(info, port, onError = () => {}, dependencies = {
   return {
     list() {
       const address=localAddresses()[0];
-      const own=address ? [{...info,address:'http://' + address + ':' + port}] : [];
+      const own=address ? [{...info,address:(info.transport?.scheme || 'http')+'://' + address + ':' + port,...(info.transport?.scheme==='https'?{unverifiedIdentity:{id:info.id,publicKey:info.publicKey}}:{})}] : [];
       return [...new Map([...channels.flatMap(c=>[...c.found.values()]),...own].map(d=>[d.id,d])).values()];
     },
     refresh:advertise,

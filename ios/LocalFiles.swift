@@ -155,7 +155,7 @@ final class TransferShelf {
     }
 }
 
-/// Two persistent media slots. A failed replacement keeps the previous asset.
+/// Persistent legacy and workspace media slots. Failed replacement keeps the previous asset.
 final class LocalMediaStore {
     let shelf: TransferShelf
     private let indexURL: URL
@@ -170,7 +170,8 @@ final class LocalMediaStore {
     }
     func execute(_ operation: String, _ input: [String:Any], ticket: Int) throws -> [String:Any] {
         if operation == "get" || operation == "remove" || operation == "begin" {
-            guard let key = input["key"] as? String, ["background", "screensaver"].contains(key) else { throw ClientError.message("媒体类型无效") }
+            guard let key = input["key"] as? String,
+                  ["background", "screensaver"].contains(key) || key.range(of: "^workspace-[a-f0-9]{32}-(background|screensaver)$", options: .regularExpression) != nil else { throw ClientError.message("媒体类型无效") }
             if operation == "get" {
                 guard let record = index[key], let id = record["id"] as? String else { return ["asset": NSNull()] }
                 _ = try shelf.exportFile(id); return ["asset": record]
@@ -180,8 +181,9 @@ final class LocalMediaStore {
                 try JSONSerialization.data(withJSONObject: updated).write(to: indexURL, options: .atomic); index = updated
                 if let id = old?["id"] as? String { try shelf.remove(id) }; return ["ok": true]
             }
+            guard index[key] != nil || index.count + pending.count < 42 else { throw ClientError.message("本机工作区媒体数量已达上限") }
             guard !pending.values.contains(where: { $0["key"] == key }), let size = LocalFileRules.number(input["size"]), size > 0, size <= 64 * 1024 * 1024,
-                  let type = input["type"] as? String, ["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm"].contains(type), key != "background" || type.hasPrefix("image/") else { throw ClientError.message("请选择支持的图片或视频，最大 64 MB") }
+                  let type = input["type"] as? String, ["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm"].contains(type), !(key == "background" || key.hasSuffix("-background")) || type.hasPrefix("image/") else { throw ClientError.message("请选择支持的图片或视频，最大 64 MB") }
             let record = try shelf.execute("begin", input, ticket: ticket), id = record["id"] as! String
             pending[id] = ["key": key, "type": type]; return record
         }

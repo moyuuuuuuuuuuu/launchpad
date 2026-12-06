@@ -14,6 +14,7 @@ export async function createHistory(dataDir) {
     return saving;
   }
   return {
+    flush() { return saving.catch(() => {}); },
     async add(entry) { const record = { ...entry, id: randomUUID(), at: new Date().toISOString() }; entries.unshift(record); entries = entries.slice(0, 1000); await persist(); return record; },
     list({ appId, status, limit = 200 } = {}) { const filtered = entries.filter(e => (!appId || e.appId === appId) && (!status || e.status === status)); return { entries: filtered.slice(0, Math.min(1000, Math.max(1, Number(limit) || 200))), total: filtered.length }; },
     async clear() { entries = []; await persist(); }

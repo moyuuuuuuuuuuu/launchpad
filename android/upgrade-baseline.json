@@ -2,6 +2,6 @@
   "applicationId": "com.moyuu.launchpad",
   "certificateSha256": "4fcabe2b37d7f474d607f3d813a0bb03f20b4615b1461bbebc08eae271842fbf",
   "keyAlias": "androiddebugkey",
-  "minimumVersionCode": 13,
-  "compatibleWith": "Original 0.4.0, 0.4.4, 0.4.5 and pre-release 0.4.6 builds; preserve this identity for in-place upgrades"
+  "minimumVersionCode": 14,
+  "compatibleWith": "Original 0.4.0, 0.4.4, 0.4.5 and 0.4.6 Beta 1; preserve this identity for in-place upgrades"
 }

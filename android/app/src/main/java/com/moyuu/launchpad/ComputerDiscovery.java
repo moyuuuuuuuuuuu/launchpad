@@ -85,7 +85,12 @@ final class ComputerDiscovery {
                             }
                             for (InetAddress candidate : addresses) if (sameSubnet(candidate)) { ip = candidate; break; }
                             if (ip instanceof Inet4Address && (ip.isSiteLocalAddress() || ip.isLinkLocalAddress()) && id.matches("[a-f0-9]{24}") && service.getPort() > 0 && service.getPort() <= 65535) {
-                                JSONObject computer = new JSONObject(); computer.put("id",id); computer.put("name",attribute(service,"name")); computer.put("os",attribute(service,"os")); computer.put("version",attribute(service,"version")); computer.put("address","http://"+ip.getHostAddress()+":"+service.getPort()); computers.put(id,computer);
+                                String scheme=attribute(service,"scheme"); if (scheme.isEmpty()) scheme="http";
+                                if (!scheme.equals("http") && !scheme.equals("https")) { resolveNext(); return; }
+                                JSONObject computer = new JSONObject(); computer.put("id",id); computer.put("name",attribute(service,"name")); computer.put("os",attribute(service,"os")); computer.put("version",attribute(service,"version")); computer.put("address",scheme+"://"+ip.getHostAddress()+":"+service.getPort());
+                                String keyx=attribute(service,"keyx"),keyy=attribute(service,"keyy");
+                                if(scheme.equals("https")&&keyx.matches("[A-Za-z0-9_-]{43}")&&keyy.matches("[A-Za-z0-9_-]{43}"))computer.put("unverifiedIdentity",new JSONObject().put("id",id).put("publicKey",new JSONObject().put("kty","EC").put("crv","P-256").put("x",keyx).put("y",keyy)));
+                                computers.put(id,computer);
                             }
                         } catch (Exception ignored) {}
                         resolveNext();

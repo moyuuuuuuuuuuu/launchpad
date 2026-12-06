@@ -1,6 +1,6 @@
 # 启动台 iPhone / iPad 开发版（0.4.6，Build 13）
 
-面向 iOS / iPadOS 16 及以上的通用原生工程，同时支持 iPhone 和 iPad。共享 `../web/` 的当前安卓界面及业务代码，电脑端使用 0.4.6 Beta 1。保留原有 `com.moyuu.launchpad.ios` 标识和 Keychain 服务，升级不主动清除配对与设置。
+面向 iOS / iPadOS 16 及以上的通用原生工程，同时支持 iPhone 和 iPad。共享 `../web/` 的当前安卓界面及业务代码，共享界面及电脑端版本使用 0.4.6 Beta 2；iOS 工程保持 Apple 要求的 0.4.6 / build 14。保留原有 `com.moyuu.launchpad.ios` 标识和 Keychain 服务，升级不主动清除配对与设置。
 
 ## 功能对齐
 
@@ -59,6 +59,12 @@ node ios/tests/run-simulators.mjs
 `.github/workflows/ios.yml` 自动构建设备与模拟器版本，并运行两类设备的集成测试。Actions 产物 `launchpad-ios-builds` 为开发构建，`launchpad-ios-test-results` 包含测试结果与截图。不会上传证书、自动签名或发布到 TestFlight。
 
 ## 验证边界
+
+配置读取 / 保存保护见 [iOS 本机配置保护](../docs/IOS-STATE-PROTECTION.md)。Keychain 读取失败不会再变成空白配置，保存需原生写入并回读确认；此保护不包含升级前检查点或媒体 / 授权回退。
+
+2026-12-05 本轮源码已在 Xcode 27.2 / iOS SDK 27.2 完整编译：隔离目录中的 Release 未签名设备构建，以及 Debug 模拟器测试均通过。iPhone 18 Pro 与 iPad mini（A20 Pro）专用临时模拟器各通过 5 项测试：真实 WKWebView 文件 / 剪贴板 / 媒体桥接、公开版本配置与隔离环境写入 / 网络阻止、共享界面布局、配置读取失败时停止普通启动，以及显式重读 / 普通刷新 / 网页进程终止回调后的新快照。结果位于 `work/ios-test-results/summary.json` 和对应 `.xcresult`。
+
+版本配置明确返回 iOS 暂不支持下载或直接安装。集成测试只开放 `config` 的随包公开配置读取，其余账户、目录持久化与网络操作仍被阻止，不接触真实 Keychain、账户或配对。测试不代表 iOS 公共分发渠道或真实签名升级已经完成。
 
 编译、自动回归和模拟器通过不能代替真机验证。Bonjour 自动发现及本地网络授权、实际设备旋转和背光、相册 / iCloud 文件选择、系统“文件”导出、跨电脑长时间传输、完整 8 GB 实传仍需连接真实 iPhone / iPad 检查。安装与公开分发方式确定之前，官网不提供声称可直接安装的 iOS 下载按钮。
 

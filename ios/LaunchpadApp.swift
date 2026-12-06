@@ -26,10 +26,17 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
     private let proxy = MessageProxy()
     private let transport = LANTransport()
     private let discovery = ComputerDiscovery()
+    private let licenseIdentity = LicenseDeviceIdentity()
+    private let clientState = ClientState.records()
+    private var licenseCloud: LANTransport?
+    private var releaseCloud: LANTransport?
+    private var releaseTrust: ReleaseCatalogTrust?
     private let io = DispatchQueue(label: "com.moyuu.launchpad.local-files", qos: .utility)
     private var shelf: TransferShelf!
     private var mediaStore: LocalMediaStore!
     private var indexURL: URL!
+    private var bridgeSource: String?
+    private var pageReloadNeeded = false
     private var foreground = true
     private var awake = true
     private var originalBrightness: CGFloat?
@@ -62,15 +69,13 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
               let bridgeURL = Bundle.main.url(forResource: "IOSBridge", withExtension: "js"),
               let bridge = try? String(contentsOf: bridgeURL, encoding: .utf8) else { showError("缺少界面资源，请重新构建 iOS 工程"); return }
         indexURL = index.standardizedFileURL
+        bridgeSource = bridge
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         proxy.owner = self; configuration.userContentController.add(proxy, name: "launchpad")
-        let deviceName = UIDevice.current.userInterfaceIdiom == .pad ? "iPad 启动台" : "iPhone 启动台"
-        let initialState = integrationTesting ? "{\"autoDiscover\":false,\"autoConnect\":false,\"motion\":false,\"idle\":0}" : ClientState.load()
-        let injected = "window.__launchpadInitialState = \(Self.arguments([initialState]))[0];\nwindow.__launchpadDeviceName = \(Self.arguments([deviceName]))[0];\nwindow.__launchpadIntegrationTesting = \(integrationTesting);\n"
-        configuration.userContentController.addUserScript(WKUserScript(source: injected + bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        configuration.userContentController.addUserScript(bridgeScript(bridge))
         web = WKWebView(frame: .zero, configuration: configuration); web.translatesAutoresizingMaskIntoConstraints = false
         web.navigationDelegate = self; web.uiDelegate = self; web.isOpaque = false
         web.backgroundColor = view.backgroundColor; web.scrollView.backgroundColor = view.backgroundColor
@@ -88,7 +93,27 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
         UIApplication.shared.isIdleTimerDisabled = awake
     }
     override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); setDirection(direction, force: true) }
-    deinit { NotificationCenter.default.removeObserver(self); transport.stop() }
+    deinit { NotificationCenter.default.removeObserver(self); transport.stop(); licenseCloud?.stop();releaseCloud?.stop() }
+    private func bridgeScript(_ bridge: String) -> WKUserScript {
+        let deviceName = UIDevice.current.userInterfaceIdiom == .pad ? "iPad 启动台" : "iPhone 启动台"
+        let stateStatus: [String:Any]
+        if integrationTesting { stateStatus = ["schema":1,"ready":true,"state":"{\"autoDiscover\":false,\"autoConnect\":false,\"motion\":false,\"idle\":0}"] }
+        else {
+            do { stateStatus = ["schema":1,"ready":true,"state":try clientState.load()] }
+            catch { stateStatus = ["schema":1,"ready":false] }
+        }
+        let injected = "window.__launchpadStateStatus = \(Self.arguments([stateStatus]))[0];\nwindow.__launchpadDeviceName = \(Self.arguments([deviceName]))[0];\nwindow.__launchpadIntegrationTesting = \(integrationTesting);\n"
+        return WKUserScript(source: injected + bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+    }
+    private func reloadStatePage() {
+        guard foreground else { pageReloadNeeded = true; return }
+        guard let bridge = bridgeSource else { return }
+        pageReloadNeeded = false
+        discovery.stop(); transport.cancelPending(); licenseCloud?.cancelPending(); releaseCloud?.cancelPending()
+        web.configuration.userContentController.removeAllUserScripts()
+        web.configuration.userContentController.addUserScript(bridgeScript(bridge))
+        web.loadFileURL(indexURL, allowingReadAccessTo: indexURL.deletingLastPathComponent())
+    }
     private static func arguments(_ values: [Any]) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: values, options: [.fragmentsAllowed]), let json = String(data: data, encoding: .utf8) else { return "[]" }
         return json
@@ -120,16 +145,84 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
         let id = data["id"] as? String ?? ""
         guard id.count <= 100 else { return }
         switch operation {
+        case "reloadState":
+            reloadStatePage()
+        case "releaseCatalog":
+            guard !id.isEmpty,foreground,let action=data["operation"] as? String,(!integrationTesting || action == "config"),let json=data["json"] as? String,json.utf8.count<=270000,
+                  let input=(try? JSONSerialization.jsonObject(with:Data(json.utf8))) as? [String:Any] else {reply(id,error:"请返回启动台后查看版本",local:true);return}
+            do {
+                guard let configURL=Bundle.main.url(forResource:"release-client",withExtension:"json",subdirectory:"web"),let keysURL=Bundle.main.url(forResource:"release-public-keys",withExtension:"json",subdirectory:"web") else {throw ClientError.message("缺少版本发布配置")}
+                let settings=try ReleaseConfiguration(data:Data(contentsOf:configURL),publicKeys:Data(contentsOf:keysURL))
+                if releaseTrust==nil {releaseTrust=ReleaseCatalogTrust(settings:settings,read:ReleaseCatalogRecord.read,write:ReleaseCatalogRecord.write)}
+                if action=="config" {
+                    reply(id,value:["schema":1,"minimumRevision":settings.minimumRevision,"configured":settings.configured,"serviceOrigin":settings.origin.map{$0 as Any} ?? NSNull(),"allowedDownloadOrigins":settings.allowedOrigins,"platform":"ios-arm64","version":Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "","build":Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "") ?? 0,"signerSha256":NSNull(),"downloadSupported":false,"canInstallPackages":false],local:true)
+                } else if action=="cancel",input.isEmpty {releaseCloud?.cancelPending();reply(id,value:["ok":true],local:true)}
+                else if action=="read" {reply(id,value:["record":try releaseTrust!.read().map{$0 as Any} ?? NSNull()],local:true)}
+                else if action=="accept",Set(input.keys)==Set(["catalog"]),let token=input["catalog"] as? String {reply(id,value:["record":try releaseTrust!.accept(token,permitted:{self.foreground})],local:true)}
+                else if action=="fetch",input.isEmpty,settings.configured,let origin=settings.origin {
+                    if releaseCloud==nil {releaseCloud=LANTransport(urlPolicy:settings.transportURL,maximumResponseBytes:350000,wrapHTTPStatus:true,systemTLS:true)}
+                    let ticket=shelf.ticket
+                    releaseCloud!.request(method:"GET",address:origin+"/v1/releases",token:"",body:"") { [weak self] result in
+                        DispatchQueue.main.async {guard let self=self,self.foreground,self.shelf.ticket==ticket else {self?.reply(id,error:"版本请求已暂停",local:true);return};switch result{case .success(let value):self.reply(id,value:value,local:true);case .failure:self.reply(id,error:"版本目录连接未确认，原记录已保留",local:true)}}
+                    }
+                } else {throw ClientError.message("版本交付尚未配置或操作无效")}
+            } catch {reply(id,error:"版本目录未确认，请检查配置、系统时间与存储后重试；已有许可和配对未改变",local:true)}
+        case "licenseAccount":
+            guard !id.isEmpty, foreground, !integrationTesting, let action = data["operation"] as? String, let json = data["json"] as? String, json.utf8.count <= 270000,
+                  let input = (try? JSONSerialization.jsonObject(with:Data(json.utf8))) as? [String:Any] else { reply(id,error:"请返回启动台后操作真实授权账户",local:true); return }
+            do {
+                guard let location = Bundle.main.url(forResource:"license-client",withExtension:"json",subdirectory:"web") else { throw ClientError.message("缺少官方授权配置") }
+                let settings = try LicenseConfiguration(data:Data(contentsOf:location))
+                if action == "config" { reply(id,value:settings.view,local:true) }
+                else if action == "read" { reply(id,value:try LicenseSecureRecord.snapshot(),local:true) }
+                else if action == "write", let record = input["record"] as? [String:Any], let tag = input["expectedTag"] as? String { let saved = try LicenseSecureRecord.save(record,expectedTag:tag);reply(id,value:["ok":true,"etag":saved],local:true) }
+                else if action == "verify", let token = input["credential"] as? String { reply(id,value:["valid":settings.verify(token)],local:true) }
+                else if action == "request", let method = input["method"] as? String, let path = input["route"] as? String {
+                    let token = input["token"] as? String ?? "", body = input["body"] as? String ?? ""
+                    guard let url = settings.requestURL(method:method,path:path,token:token,body:body) else { throw ClientError.message("官方授权服务未配置或请求无效") }
+                    if licenseCloud == nil { licenseCloud = LANTransport(urlPolicy:settings.transportURL,maximumResponseBytes:1_048_576,wrapHTTPStatus:true,systemTLS:true) }
+                    licenseCloud!.request(method:method,address:url.absoluteString,token:token,body:body) { [weak self] result in
+                        DispatchQueue.main.async { switch result { case .success(let value):self?.reply(id,value:value,local:true);case .failure:self?.reply(id,error:"授权服务连接未确认，请检查网络后重试；原有授权未删除",local:true) } }
+                    }
+                } else { throw ClientError.message("授权账户操作无效") }
+            } catch { reply(id,error:"授权账户操作未完成，请检查配置与安全存储后重试；原有授权未删除",local:true) }
+        case "licenseIdentity":
+            guard !id.isEmpty, foreground, !integrationTesting, let action = data["operation"] as? String else { reply(id, error: "请返回启动台后验证真实设备身份", local: true); return }
+            let json = data["json"] as? String ?? ""
+            guard json.utf8.count <= 4096 else { reply(id, error: "设备挑战过大", local: true); return }
+            let ticket = shelf.ticket
+            io.async { [weak self] in
+                guard let self = self else { return }
+                do {
+                    guard self.shelf.ticket == ticket else { throw ClientError.message("应用状态已改变，请重新验证设备身份") }
+                    let result: [String:Any]
+                    if action == "public" { result = try self.licenseIdentity.publicIdentity() }
+                    else if action == "sign", let input = (try JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String:Any] { result = try self.licenseIdentity.sign(input) }
+                    else { throw ClientError.message("授权身份操作无效") }
+                    DispatchQueue.main.async { self.reply(id, value: result, local: true) }
+                } catch { DispatchQueue.main.async { self.reply(id, error: "无法验证本机授权身份，请检查系统时间并保持设备解锁后重试", local: true) } }
+            }
         case "save":
             if integrationTesting { return }
-            if let value = data["value"] as? String { do { try ClientState.save(value) } catch { notice(error.localizedDescription) } }
-        case "request":
+            if let value = data["value"] as? String { do { try clientState.save(value) } catch { notice(error.localizedDescription) } }
+        case "saveConfirmed":
+            guard !id.isEmpty, let value = data["value"] as? String else { return }
+            guard !integrationTesting else { reply(id, error: "集成测试环境不保存真实任务记录", local: true); return }
+            do { try clientState.save(value); reply(id, value: ["ok": true], local: true) }
+            catch { reply(id, error: error.localizedDescription, local: true) }
+        case "request", "secureRequest":
             guard !id.isEmpty, let method = data["method"] as? String, let address = data["address"] as? String else { return }
             guard foreground else { reply(id, error: "启动台已进入后台，操作已暂停"); return }
-            transport.request(method: method, address: address, token: data["token"] as? String ?? "", body: data["body"] as? String ?? "") { [weak self] result in
+            let completion: (Result<[String:Any],Error>) -> Void = { [weak self] result in
                 DispatchQueue.main.async {
                     switch result { case .success(let json): self?.reply(id, value: json); case .failure(let error): self?.reply(id, error: error.localizedDescription) }
                 }
+            }
+            if operation == "secureRequest" {
+                guard let keyJSON = data["publicKey"] as? String, keyJSON.utf8.count <= 4096, let key = (try? JSONSerialization.jsonObject(with:Data(keyJSON.utf8))) as? [String:Any], let hostID = data["hostID"] as? String else { reply(id, error:"缺少有效的已配对电脑身份"); return }
+                transport.secureRequest(method:method,address:address,token:data["token"] as? String ?? "",body:data["body"] as? String ?? "",hostID:hostID,publicKey:key,done:completion)
+            } else {
+                transport.request(method:method,address:address,token:data["token"] as? String ?? "",body:data["body"] as? String ?? "",done:completion)
             }
         case "discover":
             guard !id.isEmpty else { return }
@@ -202,7 +295,7 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
         web?.evaluateJavaScript("window.launchpadSuspend?.()", completionHandler: nil)
         UIApplication.shared.isIdleTimerDisabled = false
         if let brightness = originalBrightness { UIScreen.main.brightness = brightness }
-        discovery.stop(); transport.cancelPending()
+        discovery.stop(); transport.cancelPending(); licenseCloud?.cancelPending();releaseCloud?.cancelPending()
         shelf?.setActive(false); mediaStore?.shelf.setActive(false)
         io.async { [weak self] in try? self?.shelf?.purgeIncomplete(); try? self?.mediaStore?.purgeIncomplete() }
     }
@@ -211,18 +304,27 @@ final class ClientController: UIViewController, WKNavigationDelegate, WKUIDelega
         shelf?.setActive(true); mediaStore?.shelf.setActive(true)
         UIApplication.shared.isIdleTimerDisabled = awake
         if let dim = dim { originalBrightness = UIScreen.main.brightness; UIScreen.main.brightness = dim }
+        if pageReloadNeeded { reloadStatePage(); return }
         web?.evaluateJavaScript("window.launchpadResume?.()", completionHandler: nil)
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard webView === web else { return }
+        reloadStatePage()
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if !foreground { webView.evaluateJavaScript("window.launchpadSuspend?.()", completionHandler: nil) }
     }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard ClientPage.trusted(navigationAction.request.url, index: indexURL) else { decisionHandler(.cancel); return }
+        if navigationAction.navigationType == .reload, let bridge = bridgeSource {
+            webView.configuration.userContentController.removeAllUserScripts()
+            webView.configuration.userContentController.addUserScript(bridgeScript(bridge))
+        }
         decisionHandler(.allow)
     }
     private func exportDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("launchpad-export-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true); return directory
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions:0o700,.protectionKey:FileProtectionType.complete]); return directory
     }
     private func exportFile(_ source: URL, name: String, id: String) {
         guard foreground && presentedViewController == nil && pendingExport == nil else { reply(id, error: "请先完成当前弹窗或文件保存操作"); return }

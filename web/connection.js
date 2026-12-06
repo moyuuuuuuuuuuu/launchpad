@@ -9,7 +9,7 @@
       } catch { return false; }
     },
     privateAddress(address) {
-      try { const url = new URL(address); const parts = url.hostname.split('.'); return url.protocol === 'http:' && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash && parts.length === 4 && parts.every(p => /^\d{1,3}$/.test(p) && +p <= 255) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.)/.test(url.hostname); } catch { return false; }
+      try { const url = new URL(address); const parts = url.hostname.split('.'); return ['http:','https:'].includes(url.protocol) && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash && parts.length === 4 && parts.every(p => /^\d{1,3}$/.test(p) && +p <= 255) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.)/.test(url.hostname); } catch { return false; }
     }
   };
   target.LaunchpadConnection = Connection;

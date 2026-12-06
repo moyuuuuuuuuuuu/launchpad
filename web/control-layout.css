@@ -1,0 +1,48 @@
+/* Layout and type only: keep the existing palette, surfaces, icon set and motion. */
+#lp-dark[data-view] .lp-system-actions{display:flex;flex-wrap:nowrap;gap:8px;max-width:100%;overflow-x:auto;overflow-y:hidden;padding-bottom:4px;scrollbar-width:thin}
+#lp-dark[data-view] .lp-system-slot{flex:0 0 auto}
+#lp-dark[data-view] .lp-system-slot>button{width:max-content;min-width:88px}
+#lp-dark[data-view] .lp-system-slot>button{gap:6px;padding:8px;white-space:nowrap;min-height:48px}
+#lp-dark[data-view] .lp-system-slot .lp-padlabel,#lp-dark[data-view] .lp-system-slot .sf-tool-label{font-size:13px;line-height:20px;white-space:nowrap}
+#lp-dark[data-view] .lp-system-slot .lp-art{width:24px;height:24px;flex:none}
+#lp-dark[data-view] .lp-system-slot>.lp-localbutton>svg{width:24px;height:24px;flex:0 0 24px;padding:5px}
+#lp-dark[data-view] .lp-computer-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#lp-dark[data-view] .lp-computer-actions button{min-width:0;min-height:44px;padding:8px 6px;gap:6px;justify-content:center;font-size:13px;line-height:20px;white-space:nowrap}
+#lp-dark .lp-computer-actions button svg{flex:none;width:17px;height:17px}
+#lp-dark .lp-connectionbody{overflow-wrap:anywhere;overflow:auto;min-height:0}
+#lp-dark .lp-connectionbody .lp-connection-setting{display:flex;gap:10px;align-items:center;min-height:44px;font-size:14px}
+@media(max-width:650px){
+ #lp-dark[data-mobile-layout] .lp-top{gap:8px;padding:12px 14px;min-height:68px}
+ #lp-dark[data-mobile-layout] .lp-mobile-device{padding:8px;min-height:44px;font-size:13px}
+ #lp-dark[data-mobile-layout] .lp-mobile-device-copy>span{white-space:nowrap}
+ #lp-dark[data-mobile-layout] .lp-mobile-more>span,
+ #lp-dark[data-mobile-layout] .lp-mobile-app-manage>span,
+ #lp-dark[data-mobile-layout] .lp-mobile-nav button>span,
+ #lp-dark[data-mobile-layout] .sf-audio-entry .sf-tool-label,
+ #lp-dark[data-mobile-layout] .lp-computer-actions button>span,
+ #lp-dark[data-mobile-layout][data-view] .lp-system-slot .lp-padlabel,
+ #lp-dark[data-mobile-layout][data-view] .lp-system-slot .sf-tool-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #lp-dark[data-mobile-layout] .lp-mobile-app-manage{min-width:44px;min-height:44px;padding:10px;justify-content:center}
+ #lp-dark[data-mobile-layout] .lp-mobile-nav button{min-height:44px;padding:10px;justify-content:center}
+ #lp-dark[data-mobile-layout] .lp-mobile-nav button svg{width:21px;height:21px}
+ #lp-dark[data-mobile-layout][data-view] .lp-system-slot{flex:0 0 48px}
+ #lp-dark[data-mobile-layout][data-view] .lp-system-slot>button{min-width:48px;width:48px;min-height:48px;height:48px;padding:10px;justify-content:center;flex-direction:row}
+ #lp-dark[data-mobile-layout][data-view] .lp-apps{--lp-app-width:154px}
+ #lp-dark[data-mobile-layout][data-view] .lp-apps .lp-padlabel{font-size:13px;line-height:19px;white-space:nowrap}
+ #lp-dark[data-mobile-layout][data-view] .lp-apps .lp-app-kind{font-size:12px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #lp-dark[data-mobile-layout] .lp-app-sectiontitle h2,#lp-dark[data-mobile-layout] .lp-sectiontitle h2{font-size:15px;line-height:22px}
+ #lp-dark[data-mobile-layout][data-view] .lp-mediarow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ #lp-dark[data-mobile-layout] .lp-track{min-width:0}
+ #lp-dark[data-mobile-layout] .lp-trackname{font-size:13px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #lp-dark[data-mobile-layout] .lp-artist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;line-height:18px}
+ #lp-dark[data-mobile-layout] .lp-media-controls{gap:4px}
+ #lp-dark[data-mobile-layout] .lp-media-controls .lp-media-key{width:44px;height:44px;min-width:44px;padding:8px}
+ #lp-dark[data-mobile-layout] .sf-audio-entry{width:44px;min-width:44px;padding:10px;justify-content:center;font-size:0}
+ #lp-dark[data-mobile-layout] .sf-audio-entry svg{width:20px;height:20px}
+ #lp-dark[data-mobile-layout] .lp-computer-card h2{font-size:17px;line-height:24px}
+}
+
+@media(max-width:650px){
+ #lp-dark[data-mobile-layout][data-view] .lp-actions .lp-system-slot>.lp-pad{min-height:48px;height:48px}
+ #lp-dark[data-mobile-layout][data-view] .lp-volumecontrol .lp-volume{height:44px;padding:19px 0;background-clip:content-box;box-sizing:border-box}
+}
