@@ -27,3 +27,5 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory site
 - 如需更新截图，将 `docs/images/` 的截图同步到 `site/assets/`；如图片尺寸或名称变化，一并更新 HTML 的 `width` / `height` 与 `site/app.js` 的说明。
 - 图标来自项目已使用的 Lucide，许可证位于 `site/assets/LUCIDE-LICENSE.txt`。
 - 如更换仓库、账号或域名，同时修改 canonical、Open Graph、`robots.txt` 与 `sitemap.xml`。
+
+版本更新说明统一在标签对应的 GitHub Release 维护。README、官网和使用指南链接到 Release；不再新增仓库根目录的 `RELEASE-*.md`、`UPDATE-*.md` 或独立更新日志。历史标签保持不动，安装包校验和与构建核验报告作为版本附件提供。

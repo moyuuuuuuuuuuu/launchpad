@@ -1097,7 +1097,7 @@
   window.addEventListener('pagehide', () => cancelAppDrag?.());
   fileHub=window.createLaunchpadFileHub?.({api,state,save,power,devices:()=>state.devices,native,callbacks,nextId:()=>String(++sequence),isDemo:()=>demo});
   wakeOnLan=window.LaunchpadWake?.createController({devices:()=>state.devices,statusFor:id=>transient.get(id),native,api,callbacks,nextId:()=>String(++sequence),checkDevice:checkWakeDevice,changed:updateStatus,notify:toast,isDemo:()=>demo,active:()=>!suspended&&!sleeping&&!document.hidden});
-  features=window.createLaunchpadFeatures({root,api,fileHub,wakeOnLan,persistWake:saveTaskState,device,devices:()=>state.devices,statusFor:id=>transient.get(id),current,save,render,toast,icons,icon,guardScrollClicks,native,callbacks,nextId:()=>String(++sequence),state,showView,isDemo:()=>demo,touch:()=>lastTouch=Date.now(),openTemplates:()=>templates?.open(),openJobs:()=>sceneJobs?.open(),sceneNavigation:()=>workspaces?.sceneNavigation(),onPageChanged:()=>{systemSort?.cancel();mobileLayout?.update();}});
+  features=window.createLaunchpadFeatures({root,api,fileHub,wakeOnLan,persistWake:saveTaskState,device,devices:()=>state.devices,statusFor:id=>transient.get(id),current,save,render,toast,icons,icon,guardScrollClicks,native,callbacks,nextId:()=>String(++sequence),state,showView,isDemo:()=>demo,touch:()=>lastTouch=Date.now(),openTemplates:()=>templates?.open(),openJobs:()=>sceneJobs?.open(),sceneNavigation:()=>workspaces?.sceneNavigation(),sceneConfiguration:()=>workspaces?.configurationPanel(),onPageChanged:()=>{systemSort?.cancel();mobileLayout?.update();}});
   runningApps=window.createLaunchpadRunningApps?.({root,api,device,power,isSleeping:()=>sleeping||suspended,devices:()=>state.devices,isDemo:()=>demo,state,save,icon,icons,toast,showView,touch:()=>lastTouch=Date.now(),selectDevice:id=>{const index=state.devices.findIndex(d=>d.id===id);if(index<0)return;state.selected=index;save();render();poll(true);}});
   licensing=window.createLaunchpadLicensing?.({root,api,device,state,save,licenseIdentity,isDemo:()=>demo,toast,onChanged:()=>void workspaces?.refresh()});
   accountClient=window.createLaunchpadAccountClient?.({bridge:licenseAccount,identity:licenseIdentity,isDemo:()=>demo,isSuspended:()=>suspended,deviceName:native?.deviceName||'我的平板',ensureConnected:async()=>{
@@ -1117,7 +1117,7 @@
   try { workspaceModel=window.LaunchpadWorkspaceCore?.createStore(state, { persist: save }); }
   catch(error) { toast(error.message, 'error'); }
   workspaces=window.createLaunchpadWorkspaces?.({root,state,model:workspaceModel,api,device,localLicense,isDemo:()=>demo,toast,showPreferences:()=>showView('preferences'),media:workspaceMedia,
-    newFlow:()=>features?.newFlow(),runFlow:id=>features?.runFlow(id),editFlow:id=>features?.editFlow(id),openTemplates:()=>templates?.open(),
+    openScenes:()=>showView('scenes'),
     ...(native && typeof native.shelf === 'function' ? { exportConfiguration:(name,value)=>fileHub.exportText(name,value) } : {}),
     isBusy:()=>sleeping||!!features?.busy||mediaBusy||!!templates?.busy||!!sceneJobs?.busy||!!systemSort?.busy||!!cancelAppDrag||!$('.lp-overlay').hidden,
     changed:async()=>{render();applyTheme();appearance();renderPreferences();renderSaver();await restoreMedia();save();poll(true);features?.refreshScenes();}});

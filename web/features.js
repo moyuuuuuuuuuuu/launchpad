@@ -510,11 +510,13 @@ window.createLaunchpadFeatures = function (context) {
   function openScenes() {
     openPage("scenes");
     const head = header("场景", "切换场景整理入口与外观，运行快捷流程才会执行电脑操作。配置保存在本机。");
-    head.append(
+    const actions = el('div', 'sf-row sf-scene-actions');
+    actions.append(
       button("＋ 新建快捷流程", () => editScene(null), "lp-localbutton primary"),
     );
-    if (context.openTemplates) head.append(button("从模板创建", () => context.openTemplates()));
-    if (context.openJobs) head.append(button("后台任务", () => context.openJobs()));
+    if (context.openTemplates) actions.append(button("从模板创建", () => context.openTemplates()));
+    if (context.openJobs) actions.append(button("后台任务", () => context.openJobs()));
+    head.append(actions);
     if (runner.job) {
       const resume = button(
         (runner.busy ? "查看正在执行的快捷流程" : "查看上次执行") +
@@ -529,6 +531,8 @@ window.createLaunchpadFeatures = function (context) {
     backupControls.append(button("备份到当前电脑", () => backup(true)), button("从当前电脑导入", restoreBackup));
     const navigation = context.sceneNavigation?.();
     if (navigation) page.append(navigation);
+    const configuration = context.sceneConfiguration?.();
+    if (configuration) page.append(configuration);
     page.append(backupControls);
     const grid = el("div", "sf-cards");
     cards(grid);
@@ -1536,9 +1540,6 @@ window.createLaunchpadFeatures = function (context) {
     render: renderHome,
     update,
     openScenes,
-    newFlow: () => editScene(null),
-    runFlow(id) { const scene = state.scenes.find(item => item.id === id); if (scene) startScene(scene); },
-    editFlow(id) { const scene = state.scenes.find(item => item.id === id); if (scene) editScene(scene); },
     openTool,
     wakeCurrent,
     openWake: target => wakeUI?.open(target),

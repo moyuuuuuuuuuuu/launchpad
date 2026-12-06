@@ -51,3 +51,8 @@ desktop/dist-*/
 **/peer-security.json.*.tmp
 **/transport-policy.json
 **/transport-policy.json.*.tmp
+
+# Version notes are maintained on tag-associated GitHub Releases.
+/RELEASE-*.md
+/UPDATE-*.md
+/CHANGELOG*.md

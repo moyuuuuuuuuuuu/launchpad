@@ -2,7 +2,7 @@
 
 把闲置 Android 平板变成电脑控制台：点开应用、切换窗口、控制声音，让一连串操作变成一次点击。支持 Windows / macOS，平板界面离线可用。
 
-[官网与下载](https://moyuuuuuuuuuuu.github.io/launchpad/) · [下载 0.4.6 Beta](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.2) · [更新说明](RELEASE-0.4.6-beta.2.md) · [使用指南](docs/USAGE.md)
+[官网与下载](https://moyuuuuuuuuuuu.github.io/launchpad/) · [下载 0.4.6 Beta](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.2) · [更新说明](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.2) · [使用指南](docs/USAGE.md)
 
 ![启动台深色首页：应用卡片、系统操作、媒体与音量控制](docs/images/home-dark.jpg)
 
@@ -22,7 +22,7 @@
 
 | 平台 | 安装包 |
 | --- | --- |
-| Android 8.0+ | [0.4.6 Beta APK · 原版覆盖升级](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-0.4.6-beta.2-scenes-fix-android.apk) |
+| Android 8.0+ | [0.4.6 Beta APK · 原版覆盖升级](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-0.4.6-beta.2-unified-scenes-android.apk) |
 | Windows x64 | [0.4.6 Beta EXE 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-windows-x64-startup-fix-setup.exe) |
 | macOS 13+ · Apple 芯片 | [0.4.6 Beta DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-mac-arm64.dmg) |
 
