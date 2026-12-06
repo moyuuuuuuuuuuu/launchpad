@@ -6,9 +6,9 @@
 
 ## 安装和升级
 
-1. GitHub 发布的 Android 0.4.6 Beta 包为 `launchpad-0.4.6-beta.1-android.apk`，最低 Android 8.0。包名与签名和原版 0.4.0 / 0.4.4 / 0.4.5 及本次发布前的原版 0.4.6 测试包一致，直接打开 APK 选择更新即可保留配对、应用、排序和设置，无需卸载。构建固定使用原签名，并检查升级身份；详见 [Android 覆盖升级构建](../android/README.md)。历史 0.4.3 独立测试版仍是不同应用。
-2. 本次电脑端为 `launchpad-companion-0.4.6-beta.1-windows-x64-setup.exe` 与 `launchpad-companion-0.4.6-beta.1-mac-arm64.dmg`。关机功能需要电脑端也更新至 0.4.5。
-3. 更新电脑端前，从菜单栏 / 托盘中彻底退出旧版；关闭窗口只会隐藏软件。旧命令行版用 Ctrl+C 退出。新版读取原有配对数据。
+1. GitHub 发布的 Android 0.4.6 Beta 包为 `launchpad-0.4.6-beta.2-unified-scenes-android.apk`，最低 Android 8.0。包名与签名和原版 0.4.0 / 0.4.4 / 0.4.5 及本次发布前的原版 0.4.6 测试包一致，直接打开 APK 选择更新即可保留配对、应用、排序和设置，无需卸载。构建固定使用原签名，并检查升级身份；详见 [Android 覆盖升级构建](../android/README.md)。历史 0.4.3 独立测试版仍是不同应用。
+2. 电脑端请从[官网下载页](https://moyuuuuuuuuuuu.github.io/launchpad/#download)下载；当前推荐 Windows 为 `launchpad-companion-0.4.6-beta.2-windows-x64-startup-fix-setup.exe`，Mac 为 `launchpad-companion-0.4.6-beta.2-mac-arm64.dmg`。Windows 修复包已验证服务启动、保留原身份／配对／应用，校验文件见同一 GitHub Release。
+3. 更新电脑端前，从菜单栏 / 托盘中彻底退出旧版；关闭窗口只会隐藏软件。Windows 覆盖原安装目录，再从该目录启动；不要先卸载或删除配置。旧命令行版用 Ctrl+C 退出。新版读取原有配对数据，启动后应显示“设备已就绪／连接服务运行中”。修复包仍显示 Beta 2，请重新下载并核对文件名和校验和，不要重复运行本地旧安装包。
 4. 两台设备连接同一局域网。在平板点「新增设备」，选择自动发现的电脑，再输入电脑端六位配对码。首次配对后才能控制电脑。
 5. 搜索不到时，可手动输入电脑端显示的 `http://局域网IP:43120`。配对码十分钟有效，可在电脑端刷新。
 

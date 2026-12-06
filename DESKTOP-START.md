@@ -1,12 +1,12 @@
-# 电脑控制端 0.3.2
+# 电脑控制端安装与上手
 
 ## 开始使用
 
-Mac 使用 `launchpad-companion-0.3.2-mac-arm64.dmg`，打开后将「启动台控制端」拖到 Applications，再从 Applications 打开。适用于 Apple 芯片。Windows x64 运行 `launchpad-companion-0.3.2-windows-x64-setup.exe`，按向导安装。
+请从[官网下载页](https://moyuuuuuuuuuuu.github.io/launchpad/#download)获取当前推荐安装包，校验文件与更新说明见 [GitHub Release](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.2)。Mac 下载 DMG，打开后将「启动台控制端」拖到 Applications，再从 Applications 打开，适用于 Apple 芯片。Windows x64 下载带 `startup-fix` 的 EXE，按向导安装。
 
-更新前在菜单栏 / 托盘选择「退出控制端」，关闭窗口只会隐藏。旧版命令行控制端应按 Ctrl+C 停止，避免端口 43120 冲突。新版保留原有平板授权。
+更新前在菜单栏 / 托盘选择「退出控制端」，关闭窗口只会隐藏。Windows 请覆盖安装到原目录，再从该目录启动，避免继续运行另一目录中的旧程序；不要先卸载或删除配置。旧版命令行控制端应按 Ctrl+C 停止，避免端口 43120 冲突。启动后应显示“设备已就绪／连接服务运行中”，已有配对和应用入口保留。仅查看 Beta 2 版本号无法区分早期包与修复包，请核对下载文件名及对应 SHA256。
 
-平板也升级到 `launchpad-0.3.2-android.apk`。两端同一局域网时，平板新增设备会自动搜索电脑；选择后输入电脑端六位配对码。授权后的平板自动连接，不需要每次输入码。十分钟的配对码有效期不影响已配对设备。
+平板也使用官网下载页推荐的 Android APK，直接覆盖更新。两端同一局域网时，平板新增设备会自动搜索电脑；选择后输入电脑端六位配对码。授权后的平板自动连接，不需要每次输入码。配对码每十分钟自动更新，不影响已配对设备。
 
 如未发现电脑，手动填入完整连接地址。路由器需允许设备互访；访客 Wi-Fi、AP 隔离、跨子网或组播限制会影响自动发现。
 
@@ -28,7 +28,7 @@ Mac 锁屏与应用启动不再依赖模拟按键。媒体控制可能需要辅�
 
 ## 安装包状态
 
-Mac 包为 ad hoc 签名、未 Apple 公证；Windows 包未签名。Windows 安装、自启动与系统操作以及小米平板的完整发现 / 重连链路尚待实机验证，详见 `BUILD-VERIFICATION.md`。
+Mac 包使用固定本地签名、未 Apple 公证；Windows 包未签名。Windows 修复包已在现有安装上验证服务启动，并保留电脑身份、配对与应用；自启动、完整系统操作以及平板的完整发现 / 重连链路仍需继续实测。构建检查方法见 [构建验证指南](BUILD-VERIFICATION.md)。
 
 旧的 `launchpad-desktop-mac-arm64.zip`、`launchpad-desktop-windows-x64.zip` 为 0.1.0 便携命令行包，不含后续修复；0.2.0 安装包也不含本次启动历史、自动发现和 Apifox / 锁屏修复。
 
