@@ -4,9 +4,9 @@ import Core from '../../web/template-core.js';
 
 const hosts = [{ id: 'mac', name: 'Mac', online: true, volumeAvailable: true, token: 'do-not-copy' }, { id: 'win', name: 'Windows', online: true, volumeAvailable: true }];
 const catalogs = { mac: [
-  { id: 'editor', name: '编辑器', path: '/private/project', token: 'private-app-token' },
+  { id: 'editor', name: '编辑器', kind: 'path', path: '/private/project', token: 'private-app-token' },
   { id: 'browser', name: '浏览器' }, { id: 'folder', name: '项目资料', kind: 'folder' }, { id: 'site', name: '文档', kind: 'website' },
-], win: [{ id: 'helper', name: '辅助应用' }] };
+], win: [{ id: 'helper', name: '辅助应用', kind: 'aumid' }] };
 const audio = { mac: { outputs: [{ id: 'headphones', name: '耳机' }], inputs: [{ id: 'mic', name: '麦克风' }], microphone: { available: true } } };
 const mapping = () => ({ hosts: { primary: 'mac', secondary: null }, targets: { editor: 'editor' }, audio: {}, options: {} });
 const build = (id, value, extra = {}) => Core.buildScene(id, value, { hosts, catalogs, audio, sceneId: 'new-scene', ...extra });
@@ -64,6 +64,16 @@ test('removed, wrong-kind and wrong-host targets cannot be substituted silently'
   for (const targets of [{ editor: 'missing' }, { editor: 'folder' }, { editor: 'helper' }]) assert.throws(() => build('work', { ...mapping(), targets }), /重新映射/);
   const value = mapping(); value.targets.project = 'editor';
   assert.throws(() => build('work', value), /类型不符/);
+});
+test('native application kinds and legacy catalogs remain compatible without accepting unknown target types', () => {
+  for (const kind of [undefined, null, 'app', 'path', 'aumid']) {
+    const current = { ...catalogs, mac: [{ id: 'editor', name: '编辑器', kind }] };
+    assert.equal(build('work', mapping(), { catalogs: current }).scene.steps[0].value, 'editor');
+  }
+  for (const kind of ['folder', 'website', 'script', 'command', '', false]) {
+    const current = { ...catalogs, mac: [{ id: 'editor', name: '不是应用', kind }] };
+    assert.throws(() => build('work', mapping(), { catalogs: current }), /类型不符/);
+  }
 });
 test('stale or unavailable audio must be remapped or skipped', () => {
   const value = mapping(); value.audio.output = 'removed';

@@ -85,9 +85,15 @@ window.createLaunchpadTemplates = function (context) {
     for (const slot of selected.targets) {
       const hostId = mapping.hosts[slot.host], apps = snapshot?.catalogs[hostId] || [];
       const entries = apps.filter(app => app && typeof app.id === 'string' && /^[\w.-]{1,160}$/.test(app.id) &&
-        (app.kind === 'folder' || app.kind === 'website' ? app.kind : app.kind === undefined || app.kind === null || app.kind === 'app' ? 'app' : null) === slot.kind).map(app => [app.id, String(app.name || slot.label)]);
-      targetFields.append(field(slot.label + (slot.required ? '（必选）' : '（可跳过）'), select(
-        [['', slot.required ? '请选择' : '跳过'], ...entries], mapping.targets[slot.key], value => { mapping.targets[slot.key] = value || null; }, !hostId || !snapshot?.hosts.find(host => host.id === hostId)?.online)));
+        Core.targetKind(app) === slot.kind).map(app => [app.id, String(app.name || slot.label)]);
+      const targetField = field(slot.label + (slot.required ? '（必选）' : '（可跳过）'), select(
+        [['', slot.required ? '请选择' : '跳过'], ...entries], mapping.targets[slot.key], value => { mapping.targets[slot.key] = value || null; }, !hostId || !snapshot?.hosts.find(host => host.id === hostId)?.online));
+      if (!entries.length && Array.isArray(snapshot?.catalogs[hostId])) {
+        const message = slot.kind === 'app' ? '此电脑未读到可用应用，请刷新电脑配置，或在下方登记应用路径。' :
+          `此电脑尚未登记${slot.kind === 'folder' ? '文件夹' : '网站'}，可在下方“列表中没有需要的应用、文件夹或网站？”中登记，也可跳过。`;
+        targetField.append(node('span', 'lp-note', message));
+      }
+      targetFields.append(targetField);
     }
     for (const slot of selected.audio) {
       const hostId = mapping.hosts[slot.host], list = snapshot?.audio[hostId]?.[slot.type === 'output' ? 'outputs' : 'inputs'] || [];

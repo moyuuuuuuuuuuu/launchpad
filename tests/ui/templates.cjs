@@ -14,8 +14,8 @@ async function setup({ pro = true, failAudio = false, persist } = {}) {
   const state = { devices: [{ id: 'mac', name: 'Mac', os: 'mac', token: 'private-pairing', apps: [] }, { id: 'win', name: 'Windows', os: 'windows', apps: [] }], selected: 0, scenes: [] };
   let writes = 0, blocked = false, demo = false, suspended = false, hook;
   const model = w.LaunchpadWorkspaceCore.createStore(state, { persist: () => { writes++; persist?.(); } });
-  const catalogs = { mac: [{ id: 'editor', name: '编辑器', path: '/not-for-export' }, { id: 'browser', name: '浏览器' },
-    { id: 'folder', name: '项目', kind: 'folder' }, { id: 'docs', name: '文档', kind: 'website' }], win: [{ id: 'helper', name: '辅助应用' }] };
+  const catalogs = { mac: [{ id: 'editor', name: '编辑器', kind: 'path', path: '/not-for-export' }, { id: 'browser', name: '浏览器', kind: 'path' },
+    { id: 'folder', name: '项目', kind: 'folder' }, { id: 'docs', name: '文档', kind: 'website' }], win: [{ id: 'helper', name: '辅助应用', kind: 'aumid' }] };
   const audio = { outputs: [{ id: 'headphones', name: '耳机' }], inputs: [{ id: 'mic', name: '麦克风' }], microphone: { available: true } };
   const calls = [], notices = [];
   const api = async (endpoint, method, payload, host) => {
@@ -45,6 +45,36 @@ async function setup({ pro = true, failAudio = false, persist } = {}) {
     pro: value=>{pro=value;},demo: value=>{demo=value;},suspend:()=>{suspended=true;},hook:value=>{hook=value;},
     error: () => root.querySelector('.lp-template-wizard [role="alert"]').textContent };
 }
+
+test('real Mac and Windows catalog kinds populate only the matching template fields', async () => {
+  const x = await setup();
+  try {
+    await x.choose();
+    const values = label => Array.from(x.input(label).options, option => option.value);
+    assert.deepEqual(values('工作应用（必选）'), ['', 'editor', 'browser']);
+    assert.deepEqual(values('浏览器（可跳过）'), ['', 'editor', 'browser']);
+    assert.deepEqual(values('项目文件夹（可跳过）'), ['', 'folder']);
+    assert.deepEqual(values('文档或看板网站（可跳过）'), ['', 'docs']);
+    x.select('工作应用（必选）', 'editor'); x.select('辅助电脑（可选）', 'win'); await flush();
+    assert.deepEqual(values('辅助电脑应用（可跳过）'), ['', 'helper']);
+    x.select('辅助电脑应用（可跳过）', 'helper'); await x.preview(); await x.save();
+    assert.equal(x.state.scenes.length, 1);
+    assert(x.state.scenes[0].steps.some(step => step.hostId === 'win' && step.value === 'helper'));
+  } finally { x.dom.window.close(); }
+});
+
+test('missing optional shortcuts explain how to register them without inventing catalog entries', async () => {
+  const x = await setup();
+  try {
+    x.catalogs.mac = x.catalogs.mac.filter(app => !['folder', 'website'].includes(app.kind));
+    await x.choose();
+    assert.match(x.input('项目文件夹（可跳过）').parentElement.textContent, /尚未登记文件夹/);
+    assert.match(x.input('文档或看板网站（可跳过）').parentElement.textContent, /尚未登记网站/);
+    x.select('工作应用（必选）', 'editor'); await x.preview(); await x.save();
+    assert.equal(x.state.scenes.length, 1);
+    assert.deepEqual(Array.from(x.state.scenes[0].steps, step => step.value), ['editor']);
+  } finally { x.dom.window.close(); }
+});
 
 test('preview is read-only; a mock-authorized deployment saves typed configuration without executing it', async () => {
   const x = await setup();
@@ -171,7 +201,7 @@ test('real HTTP and signed activation integrate with template saving on an isola
     agent = await createAgent({ dataDir: dir, receiveDir: path.join(dir, 'received'), discovery: false, pairCode: '123456',
       licensePublicKeys: { 'test-only': keys.publicKey }, licenseVersion: '1.0.0', licenseNow: () => now,
       platform: { system: { os: 'windows', name: 'HTTP 测试电脑' }, actions: [],
-        listInstalledApps: async () => [{ id: 'editor', name: '编辑器', target: '/fixture/editor' }],
+        listInstalledApps: async () => [{ id: 'editor', name: '编辑器', target: '/fixture/editor', kind: 'path' }],
         getAudio: async () => ({ available: true }), getAudioDevices: async () => ({ outputs: [], inputs: [], microphone: { available: false } }),
         launchApp: async () => { executions++; throw new Error('Template deployment must not execute'); } } });
     await new Promise(resolve => agent.server.listen(0, '127.0.0.1', resolve));

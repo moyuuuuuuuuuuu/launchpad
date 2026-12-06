@@ -2,9 +2,15 @@
 
 Android 客户端、macOS Apple 芯片控制端、Windows x64 控制端统一为 `0.4.6-beta.2`。本次是 Beta 预发布，**收款继续关闭**。
 
+## 安卓模板修复补充（2026-12-06）
+
+安卓用户请下载 `launchpad-0.4.6-beta.2-template-fix-android.apk`。修复“开始工作”等模板漏掉 Mac `path`／Windows `aumid` 类型应用的问题，并补充文件夹／网站未登记时的提示。电脑端无需为此模板修复更新。原包名、原签名、Beta 2 版本及 versionCode 14 保持，直接覆盖安装，不要卸载。
+
+修复包校验和见 `template-fix-SHA256SUMS.txt`，核验报告见 `template-fix-build-verification.json`。原始三端安装包及原校验附件保留，Git 标签不移动；本补充附件对应后续修复源码提交。收款继续关闭。
+
 ## 下载
 
-- [Android 8.0+ APK](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-0.4.6-beta.2-android.apk)
+- [Android 8.0+ APK](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-0.4.6-beta.2-template-fix-android.apk)
 - [macOS 13+ Apple 芯片 DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-mac-arm64.dmg)
 - [Windows x64 安装程序](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-windows-x64-setup.exe)
 - 同页附件提供 `SHA256SUMS.txt` 与 `build-verification.json`。

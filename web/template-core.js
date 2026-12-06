@@ -39,7 +39,13 @@
   }
   function identifier(value, pattern, label) { if (typeof value !== 'string' || !pattern.test(value)) throw new Error(label + '无效'); return value; }
   function name(value, label, limit = 80) { if (typeof value !== 'string' || !value.trim() || value.length > limit) throw new Error(label + '无效'); return value.trim(); }
-  function targetKind(app) { return app && ['folder', 'website'].includes(app.kind) ? app.kind : app && (app.kind === undefined || app.kind === null || app.kind === 'app') ? 'app' : null; }
+  // Native catalogs use path (Mac/custom apps) and aumid (Windows Start apps).
+  // Keep the stored launch kind intact; normalize only the template slot type.
+  function targetKind(app) {
+    if (!app || typeof app !== 'object') return null;
+    if (['folder', 'website'].includes(app.kind)) return app.kind;
+    return app.kind === undefined || app.kind === null || ['app', 'path', 'aumid'].includes(app.kind) ? 'app' : null;
+  }
   function buildScene(templateId, mapping, { hosts, catalogs, audio = {}, name: sceneName, sceneId } = {}) {
     const template = definition(templateId);
     map(mapping, ['hosts', 'targets', 'audio', 'options'], '模板映射');
@@ -110,7 +116,7 @@
     return { scene: { id: identifier(id, ID, '场景编号'), name: name(sceneName || template.name, '场景名称'),
       icon: template.icon, policy: 'pause', steps }, skipped };
   }
-  const api = { list: () => definitions.map(({ steps, ...template }) => copy(template)), get: id => copy(definition(id)), buildScene };
+  const api = { list: () => definitions.map(({ steps, ...template }) => copy(template)), get: id => copy(definition(id)), targetKind, buildScene };
   if (typeof module !== 'undefined') module.exports = api;
   scope.LaunchpadTemplateCore = api;
 })(typeof window === 'undefined' ? globalThis : window);
