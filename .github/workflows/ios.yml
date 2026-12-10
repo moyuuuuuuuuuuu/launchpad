@@ -29,6 +29,7 @@ jobs:
         run: bash ios/tests/run-core.sh
       - name: Test shared interface and iOS bridge
         run: |
+          npm ci --prefix agent --ignore-scripts
           npm ci --prefix tests/ui --ignore-scripts
           npm test --prefix tests/ui
           node --test agent/test/ios-media.test.mjs
