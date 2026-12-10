@@ -2,7 +2,7 @@
 
 把闲置 Android 平板变成电脑控制台：点开应用、切换窗口、控制声音，让一连串操作变成一次点击。支持 Windows / macOS，平板界面离线可用。
 
-[官网与下载](https://moyuuuuuuuuuuu.github.io/launchpad/) · [下载 0.4.6 Beta](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.2) · [更新说明](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.2) · [使用指南](docs/USAGE.md)
+[官网与下载](https://moyuuuuuuuuuuu.github.io/launchpad/) · [下载 0.4.6 Beta](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.3) · [更新说明](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.3) · [使用指南](docs/USAGE.md)
 
 ![启动台深色首页：应用卡片、系统操作、媒体与音量控制](docs/images/home-dark.jpg)
 
@@ -22,17 +22,17 @@
 
 | 平台 | 安装包 |
 | --- | --- |
-| Android 8.0+ | [0.4.6 Beta APK · 原版覆盖升级](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-0.4.6-beta.2-unified-scenes-android.apk) |
-| Windows x64 | [0.4.6 Beta 2 · 启动修复包（已验证 Windows 服务启动）](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-windows-x64-startup-fix-setup.exe) |
-| macOS 13+ · Apple 芯片 | [0.4.6 Beta DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/launchpad-companion-0.4.6-beta.2-mac-arm64.dmg) |
+| Android 8.0+ | [0.4.6 Beta APK · 原版覆盖升级](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.3/launchpad-0.4.6-beta.3-android.apk) |
+| Windows x64 | [0.4.6 Beta 3 · Windows x64 安装包](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.3/launchpad-companion-0.4.6-beta.3-windows-x64-setup.exe) |
+| macOS 13+ · Apple 芯片 | [0.4.6 Beta DMG](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.3/launchpad-companion-0.4.6-beta.3-mac-arm64.dmg) |
 
 1. 电脑安装并打开控制端，平板安装 APK。
 2. 两端接入同一局域网，在平板新增设备，输入电脑端六位配对码；也可手动填写电脑地址。
 3. 添加常用应用，或创建自己的场景。
 
-**升级提示：** Android Beta 沿用原版包名和签名，打开 APK 选择更新即可覆盖原版 0.4.0 / 0.4.4 / 0.4.5 及本次发布前的原版 0.4.6 测试包，保留配对与设置，不要先卸载。历史 0.4.1–0.4.3 的独立“启动台测试版”属于另一应用，不能被本 APK 覆盖。更新电脑端前先从菜单栏 / 托盘退出旧版，Windows 覆盖安装到原目录，再从该目录启动；关闭窗口只会隐藏。Mac 使用固定本地签名、未 Apple 公证；Windows 未签名。
+**升级提示：** Android Beta 沿用原版包名和签名，打开 APK 选择更新即可覆盖原版 0.4.0 / 0.4.4 / 0.4.5 及本次发布前的原版 0.4.6 测试包，保留配对与设置，不要先卸载。历史 0.4.1–0.4.3 的独立“启动台测试版”属于另一应用，不能被本 APK 覆盖。更新电脑端前先从菜单栏 / 托盘退出旧版，Windows 运行新版安装程序并从安装后的目录启动；关闭窗口只会隐藏。Mac 使用固定本地签名、未 Apple 公证；Windows 未签名。
 
-Windows 请重新下载上方启动修复包，不要重复运行本机已下载的旧 Beta 2 安装包。修复包大小为 122,359,028 字节，SHA256 为 `6d1207a38b9c2cbd550b5b8ef3d41050816fcddb95201bfb91eabd329089c813`；[下载校验文件](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.2/windows-startup-fix-SHA256SUMS.txt)。覆盖更新后应显示“设备已就绪／连接服务运行中”，原配对和应用入口保留。
+Beta 3 的 Android 构建号为 15，可直接覆盖 Beta 2。Windows 使用全用户安装包，默认安装到 Program Files，沿用当前用户的 AppData 配对与配置；不要先卸载或清除数据。三端的 [SHA256 校验文件](https://github.com/moyuuuuuuuuuuu/launchpad/releases/download/v0.4.6-beta.3/SHA256SUMS.txt) 与构建验证记录见 Release。
 
 ## 界面预览
 

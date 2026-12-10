@@ -1,12 +1,16 @@
 window.createLaunchpadWakeUI = function (context) {
   'use strict';
   const { modal, closeDialog, el, button, field, input, select, devices, device, native, api, toast, render, wake, isDemo, persistWake } = context;
+  let opening = 0;
   async function send(target) {
     try { await wake.send(target); } catch (error) { toast(error.message, 'error'); }
   }
   function open(target = device()) {
     if (!target) return toast('请先配对电脑，再设置网络唤醒', 'info');
     const body = modal('开机设置 · ' + target.name, 'wake-on-lan');
+    const generation = ++opening;
+    let saved = false;
+    const active = () => generation === opening && body.isConnected && !saved && devices().includes(target);
     const settings = target.wakeOnLan || {}, direct = typeof native?.wakeOnLan === 'function';
     body.append(el('p', 'lp-note', '电脑须接网线并保留电源，在 BIOS 和网卡设置中启用网络唤醒。不同电脑对睡眠、休眠和关机唤醒的支持不同。'));
     const enabled = input('', 'checkbox'); enabled.checked = settings.enabled === true;
@@ -21,22 +25,39 @@ window.createLaunchpadWakeUI = function (context) {
       control.setAttribute('aria-label', label); control.dataset.wol = name; const row = field(label, control); if (name === 'enabled') row.classList.add('lp-wol-enable'); body.append(row);
     }
     const detected = el('div', 'lp-wol-interfaces');
-    const read = button('读取这台电脑的网卡', async () => {
+    let edits = 0;
+    for (const control of [mac, broadcast]) control.addEventListener('input', () => edits++);
+    const read = button('重新读取网卡', async () => {
+      const before = { mac: mac.value, broadcast: broadcast.value, edits };
       read.disabled = true; detected.replaceChildren(el('p', 'lp-note', '正在读取网卡…'));
       try {
         if (isDemo()) throw new Error('演示模式不读取真实网卡');
         const result = await api('wake-on-lan/interfaces', 'GET', undefined, target);
-        if (!body.isConnected) return;
+        if (!active()) return;
         detected.replaceChildren();
-        if (!result.interfaces?.length) detected.append(el('p', 'lp-note', '未找到可用 IPv4 网卡，请手动填写。'));
-        for (const entry of (result.interfaces || []).slice(0, 32)) {
+        const entries = Array.isArray(result.interfaces) ? result.interfaces.slice(0, 32) : [];
+        const unique = list => list.filter((entry, i) => list.findIndex(other => other.mac === entry.mac) === i);
+        const wired = unique(entries.filter(entry => entry.type === 'ethernet'));
+        const untouched = before.edits === edits && before.mac === mac.value && before.broadcast === broadcast.value;
+        const fill = entry => { edits++; mac.value = entry.mac; broadcast.value = entry.broadcast; };
+        if (wired.length === 1 && untouched) {
+          fill(wired[0]);
+          detected.append(el('p', 'lp-note', '已自动填入唯一有线网卡：' + wired[0].name + ' · ' + wired[0].address + '。保存配置后生效。'));
+          return;
+        }
+        const choices = wired.length ? wired : unique(entries.filter(entry => !entry.type || entry.type === 'unknown'));
+        detected.append(el('p', 'lp-note', wired.length > 1 ? '检测到多张有线网卡，请选择用于开机的网卡。'
+          : wired.length === 1 ? '已保留你正在填写的内容，也可选择下方有线网卡。'
+          : choices.length ? '无法确认网卡类型，请选择有线物理网卡，或更新电脑控制端后重试。'
+          : '未找到可用的有线 IPv4 网卡，请检查网线，或手动填写。'));
+        for (const entry of choices) {
           const candidate = button(entry.name + ' · ' + entry.address + ' · ' + entry.mac, () => {
-            mac.value = entry.mac; broadcast.value = entry.broadcast;
+            fill(entry);
             detected.replaceChildren(el('p', 'lp-note', '已填入所选网卡，请确认它是接网线的网卡并保存。'));
           });
           candidate.classList.add('lp-wol-interface'); detected.append(candidate);
         }
-      } catch (error) { if (body.isConnected) detected.replaceChildren(el('p', 'lp-note', '读取失败：' + error.message + '。可先让电脑上线并更新控制端，或手动填写。')); }
+      } catch (error) { if (active()) detected.replaceChildren(el('p', 'lp-note', '读取失败：' + error.message + '。已保留填写内容，可先让电脑上线并更新控制端，或手动填写。')); }
       finally { read.disabled = false; }
     });
     body.append(read, detected, el('p', 'lp-note', '读取到网卡不代表硬件支持唤醒；请选择有线物理网卡，避免 VPN 或虚拟网卡。代发电脑必须在目标电脑所在局域网并保持运行。'));
@@ -58,13 +79,14 @@ window.createLaunchpadWakeUI = function (context) {
         }
         target.wakeOnLan = config;
         try { await persistWake(); } catch (failure) { if (before === undefined) delete target.wakeOnLan; else target.wakeOnLan = before; throw failure; }
-        render(); closeDialog(); toast(isDemo() ? '演示配置已暂存，不会发送唤醒包' : '已保存「' + target.name + '」的开机配置');
+        saved = true; render(); closeDialog(); toast(isDemo() ? '演示配置已暂存，不会发送唤醒包' : '已保存「' + target.name + '」的开机配置');
       } catch (failure) { error.textContent = failure.message; }
       finally { save.disabled = false; }
     }, 'lp-localbutton primary');
     const test = button('发送唤醒请求', () => void send(target)); test.disabled = !settings.enabled || wake.busy(target.id);
     actions.append(save, test); body.append(error, actions, el('p', 'lp-note', '发送使用已保存的配置。请求发出后，启动台等待控制端上线；未上线不等于电脑未开机。不会自动重发，也不会强制关机。'));
     context.icons();
+    if (!isDemo()) read.click();
   }
   return { open, send };
 };

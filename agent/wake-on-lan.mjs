@@ -1,6 +1,7 @@
 import os from 'node:os';
 import dgram from 'node:dgram';
 import { createRequire } from 'node:module';
+import { readWakeAdapterTypes } from './wake-adapters.mjs';
 const { mac, ipv4, privateIPv4, normalize, packet } = createRequire(import.meta.url)('../web/wake-on-lan.js');
 const number = bytes => bytes.reduce((n, b) => ((n << 8) | b) >>> 0, 0);
 const address = n => [n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255].join('.');
@@ -18,10 +19,14 @@ export function wakeInterfaces(interfaces = os.networkInterfaces()) {
   }
   return result.slice(0, 32);
 }
-export function createWakeSender({ interfaces = () => os.networkInterfaces(), socket = () => dgram.createSocket('udp4'), now = Date.now } = {}) {
+export function createWakeSender({ interfaces = () => os.networkInterfaces(), adapterTypes = readWakeAdapterTypes, socket = () => dgram.createSocket('udp4'), now = Date.now } = {}) {
   let last = -Infinity, busy = false;
   return {
-    interfaces: () => wakeInterfaces(interfaces()),
+    async interfaces() {
+      const candidates = wakeInterfaces(interfaces());
+      const types = await Promise.resolve().then(() => adapterTypes()).catch(() => new Map());
+      return candidates.map(entry => ({ ...entry, type: types.get(entry.name) || 'unknown' }));
+    },
     async send(input) {
       const config = normalize(input), candidates = wakeInterfaces(interfaces());
       const chosen = config.broadcast === 'auto' || config.broadcast === '255.255.255.255' ? candidates : candidates.filter(n => n.broadcast === config.broadcast);

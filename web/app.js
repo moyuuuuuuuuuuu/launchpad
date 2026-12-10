@@ -200,9 +200,9 @@
     updateRanges(); atmosphere?.invalidate();
   }
   function updateStatus() {
-    const d = device(), status = current(), ready = !!d && (demo || status.online);
+    const d = device(), status = current(), ready = !!d && (demo || status.online && status.desktopSession?.available !== false);
     const wakeState = wakeOnLan?.state(d?.id);
-    $('.lp-statusline').textContent = demo ? '演示模式 · 不控制真实设备' : d ? (status.online ? '已连接 · ' + d.name : wakeState && ['sending','waiting','unconfirmed'].includes(wakeState.phase) ? wakeState.message + ' · ' + d.name : '离线 · ' + d.name) : '尚未配对电脑';
+    $('.lp-statusline').textContent = demo ? '演示模式 · 不控制真实设备' : d ? (status.online ? (status.desktopSession?.available === false ? '已开机 · 等待 Windows 桌面就绪 · ' : '已连接 · ') + d.name : wakeState && ['sending','waiting','unconfirmed'].includes(wakeState.phase) ? wakeState.message + ' · ' + d.name : '离线 · ' + d.name) : '尚未配对电脑';
     $('.lp-output-name').textContent = d?.name || '当前电脑';
     $('.lp-target').textContent = d?.name || '';
     $$('.lp-device').forEach(b => { b.dataset.online = demo || !!transient.get(b.dataset.device)?.online; });
@@ -291,7 +291,7 @@
     if (status.id !== d.id) throw new Error('电脑身份已变化，请重新配对');
     if (status.name) { if (d.computerName && d.computerName !== status.name && d.name === d.computerName) { d.name=status.name; save(); } d.computerName=status.name; }
     if (!d.publicKey && status.publicKey) { d.publicKey = status.publicKey; save(); }
-    transient.set(d.id, { online: true, audio: status.audio, metrics: status.metrics, actions: status.actions || [], latency: Math.round(performance.now() - started), version: status.version });
+    transient.set(d.id, { online: true, desktopSession: status.desktopSession, audio: status.audio, metrics: status.metrics, actions: status.actions || [], latency: Math.round(performance.now() - started), version: status.version });
     return status;
   }
   async function checkWakeDevice(target) {
@@ -313,10 +313,11 @@
     const d = device();
     try { await checkDevice(d); }
     catch (error) { transient.set(d.id, { online: false, audio: { available: false }, error: error.message }); if (state.autoDiscover && state.autoConnect && Date.now() - lastScan > 30000) scanComputers(false); }
-    finally { polling = false; updateStatus(); if(current().online)void accountPane?.syncConnected(); }
+    finally { polling = false; updateStatus(); if(current().online && current().desktopSession?.available !== false)void accountPane?.syncConnected(); }
   }
   async function launch(app, button) {
     if (demo) return toast('演示：打开 ' + app.name, 'info');
+    if (current().desktopSession?.available === false) return toast('电脑已开机，请先登录 Windows 后使用桌面控制', 'info');
     if (!app || button.classList.contains('is-busy')) return;
     const d = device(); button.classList.add('is-busy'); button.disabled = true;
     const pendingNotice = setTimeout(() => toast('正在打开 ' + app.name, 'loading'), 350);
@@ -594,7 +595,7 @@
       const main = document.createElement('div'); main.className = 'lp-computer-main';
       const art = document.createElement('span'); art.className = 'lp-computer-art'; art.append(icon(d.os === 'mac' ? 'laptop' : 'monitor'));
       const copy = document.createElement('div'); copy.className = 'lp-computer-copy';
-      const online = document.createElement('span'); online.className = status.online ? 'lp-online' : 'lp-offline'; online.textContent = demo ? '演示设备' : status.online ? '在线' : '未连接';
+      const online = document.createElement('span'); online.className = status.online ? 'lp-online' : 'lp-offline'; online.textContent = demo ? '演示设备' : status.online ? status.desktopSession?.available === false ? '已开机 · 等待登录' : '在线' : '未连接';
       const name = document.createElement('h2'); name.textContent = d.name; const description = document.createElement('p'); description.textContent = demo ? '仅展示界面，不控制电脑' : (d.os === 'mac' ? 'macOS' : 'Windows') + ' · ' + d.address.replace(/^https?:\/\//,'');
       copy.append(online,name,description); main.append(art,copy);
       const data = document.createElement('div'); data.className = 'lp-computer-metrics';
@@ -939,7 +940,7 @@
     if (state.theme === 'auto' && LaunchpadPrefs.resolveTheme('auto', media.matches, now, state.lightStart, state.darkStart) !== root.dataset.theme) applyTheme();
     $('.lp-time').textContent = time; $('.lp-sleepclock').textContent = time;
     $('.lp-sleepdate').textContent = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(now);
-    if (!features?.busy && state.idle > 0 && Date.now() - lastTouch > state.idle * 1000 && !sleeping && $('.lp-overlay').hidden && $('.lp-appearance').hidden) sleep();
+    if (!features?.screensaverBlocked && state.idle > 0 && Date.now() - lastTouch > state.idle * 1000 && !sleeping && $('.lp-overlay').hidden && $('.lp-appearance').hidden) sleep();
   }
   function attachSort(shell, app) {
     const d = device(), pad = shell.querySelector('.lp-pad'), rail = shell.parentElement;

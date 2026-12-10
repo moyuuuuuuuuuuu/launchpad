@@ -7,6 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createWakeSender, wakeInterfaces } from '../wake-on-lan.mjs';
+import { readWakeAdapterTypes } from '../wake-adapters.mjs';
 import { createAgent } from '../server.mjs';
 const wol = createRequire(import.meta.url)('../../web/wake-on-lan.js');
 const mac = '02:11:22:33:44:55';
@@ -32,6 +33,38 @@ test('broadcast derives from real subnet, not a hardcoded /24, and excludes inva
   for (const mask of ['255.0.255.0', '255.255.255.255', '255.255.255.254']) assert.equal(wakeInterfaces({ x: [{ ...interfaces.Ethernet[0], netmask: mask }] }).length, 0);
   for (const [address,netmask] of [['192.168.4.20','255.0.0.0'],['172.20.1.2','255.224.0.0'],['10.2.3.4','0.0.0.0']]) assert.equal(wakeInterfaces({x:[{...interfaces.Ethernet[0],address,netmask}]}).length,0,'a private host address cannot authorize a subnet extending into public space');
 });
+test('Windows hardware metadata distinguishes physical Ethernet from renamed Wi-Fi and virtual adapters', async () => {
+  const adapters = [
+    { Name: '有线网络', HardwareInterface: true, Virtual: false, NdisPhysicalMedium: 14 },
+    { Name: 'Ethernet', HardwareInterface: true, Virtual: false, NdisPhysicalMedium: 9 },
+    { Name: 'VPN', HardwareInterface: false, Virtual: true, NdisPhysicalMedium: 14 },
+    { Name: 'Unknown', HardwareInterface: true, Virtual: false, NdisPhysicalMedium: 0 },
+  ];
+  const types = await readWakeAdapterTypes({ platform: 'win32', run: async (file, args, options) => {
+    assert.equal(file, 'powershell.exe'); assert(options.windowsHide); assert(options.timeout <= 5000);
+    const script = Buffer.from(args.at(-1), 'base64').toString('utf16le'); assert.match(script, /Get-NetAdapter/);
+    return { stdout: JSON.stringify(adapters) };
+  } });
+  assert.deepEqual([...types], [['有线网络', 'ethernet'], ['Ethernet', 'wireless'], ['VPN', 'virtual'], ['Unknown', 'unknown']]);
+  const single = await readWakeAdapterTypes({ platform: 'win32', run: async () => ({ stdout: JSON.stringify(adapters[0]) }) });
+  assert.equal(single.get('有线网络'), 'ethernet');
+});
+test('Mac hardware metadata recognizes USB Ethernet and excludes Wi-Fi, bridges and virtual Ethernet', async () => {
+  const SPNetworkDataType = [
+    { interface: 'en8', hardware: 'Ethernet', _name: 'AX88179B' },
+    { interface: 'en1', hardware: 'AirPort', _name: 'Ethernet' },
+    { interface: 'bridge0', hardware: 'Ethernet' },
+    { interface: 'feth2985', hardware: 'Ethernet' },
+  ];
+  const types = await readWakeAdapterTypes({ platform: 'darwin', run: async () => ({ stdout: JSON.stringify({ SPNetworkDataType }) }) });
+  assert.deepEqual([...types], [['en8', 'ethernet'], ['en1', 'wireless'], ['bridge0', 'unknown'], ['feth2985', 'unknown']]);
+});
+test('interface metadata failure remains manual-only and does not affect UDP sending', async () => {
+  const sender = createWakeSender({ interfaces: () => interfaces, adapterTypes: async () => { throw new Error('OS query unavailable'); } });
+  const entries = await sender.interfaces(); assert.equal(entries[0].mac, mac); assert.equal(entries[0].type, 'unknown');
+  const typed = createWakeSender({ interfaces: () => interfaces, adapterTypes: async () => new Map([['Ethernet', 'ethernet']]) });
+  assert.equal((await typed.interfaces())[0].type, 'ethernet');
+});
 test('sender binds each local interface, emits only Magic Packets, limits rates and rejects public/nonlocal destinations', async () => {
   const log = [], sender = createWakeSender({ interfaces: () => interfaces, socket: () => captureSocket(log) });
   assert.deepEqual(await sender.send({ mac, broadcast: 'auto' }), { sent: true, packets: 1, confirmedOnline: false });
@@ -52,7 +85,7 @@ test('authenticated relay API sends a real loopback datagram; unauthenticated an
   };
   const dir = await mkdtemp(path.join(os.tmpdir(), 'launchpad-wol-'));
   const platform = { system: { name: 'Relay fixture', os: 'windows' }, actions: [], listInstalledApps: async () => [], getAudio: async () => ({ available: false }) };
-  const agent = await createAgent({ dataDir: dir, platform, discovery: false, pairCode: '123456', wakeOnLan: { interfaces: () => interfaces, socket } });
+  const agent = await createAgent({ dataDir: dir, platform, discovery: false, pairCode: '123456', wakeOnLan: { interfaces: () => interfaces, adapterTypes: async () => new Map([['Ethernet', 'ethernet']]), socket } });
   await new Promise(resolve => agent.server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + agent.server.address().port;
   const request = (route, method = 'GET', payload, token) => fetch(base + '/api/' + route, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: payload ? JSON.stringify(payload) : undefined });
@@ -60,7 +93,8 @@ test('authenticated relay API sends a real loopback datagram; unauthenticated an
     assert.equal((await request('wake-on-lan', 'POST', { mac })).status, 401);
     assert.equal((await request('wake-on-lan/interfaces')).status, 401);
     const pair = await (await request('pair', 'POST', { code: '123456' })).json();
-    assert.equal((await (await request('wake-on-lan/interfaces', 'GET', null, pair.token)).json()).interfaces[0].mac, mac);
+    const detected = (await (await request('wake-on-lan/interfaces', 'GET', null, pair.token)).json()).interfaces[0];
+    assert.equal(detected.mac, mac); assert.equal(detected.type, 'ethernet');
     const message = new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error('UDP not received')), 3000); receiver.once('message', data => { clearTimeout(timer); resolve(data); }); });
     const response = await request('wake-on-lan', 'POST', { mac }, pair.token); assert.equal(response.status, 200); assert.equal((await response.json()).sent, true);
     assert.deepEqual(await message, Buffer.from(wol.packet(mac)));

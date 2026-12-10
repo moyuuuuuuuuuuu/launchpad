@@ -37,13 +37,15 @@ const equal = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string') re
 export async function createAgent(options = {}) {
   const version=options.version??buildVersion;
   selectTransportPolicy({version,requested:options.transport});
-  const platform = options.platform || realPlatform;
+  const wakeDisplay = options.platform ? null : realPlatform.createWakeDisplay();
+  const platform = options.platform || { ...realPlatform, wakeDisplay: () => wakeDisplay.wake() };
   const runningApps = createRunningApps(platform);
   const defaultData = process.platform === 'darwin' ? path.join(os.homedir(), 'Library/Application Support/LaunchpadAgent') : process.platform === 'win32' ? path.join(process.env.APPDATA || os.homedir(), 'LaunchpadAgent') : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'launchpad-agent');
   const dataDir = options.dataDir || process.env.LAUNCHPAD_DATA_DIR || defaultData;
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   const directoryLock = await lockDataDirectory(dataDir), cleanup = [];
   try {
+  cleanup.push(() => wakeDisplay?.close());
   const configuration=await openAgentConfig({dataDir,writeState:options.configWrite});
   const transportPolicy=await loadTransportPolicy({dataDir,version,requested:options.transport,writeState:options.transportPolicyWrite});
   const transport=transportPolicy.scheme;
@@ -180,7 +182,7 @@ export async function createAgent(options = {}) {
           return { ...status, canUsePro: status.canUsePro && (!needsSession || proved), controllerId: paired.controllerId || null, deviceProofSupported: true,
             sessionProofSupported: true, deviceSessionRequired: needsSession, deviceSessionVerified: needsSession && proved };
         };
-        if (url.pathname === '/api/wake-on-lan/interfaces' && req.method === 'GET') return json(res, 200, { interfaces: wakeSender.interfaces() });
+        if (url.pathname === '/api/wake-on-lan/interfaces' && req.method === 'GET') { const interfaces = await wakeSender.interfaces(); pairingActive(); return json(res, 200, { interfaces }); }
         if (url.pathname === '/api/wake-on-lan' && req.method === 'POST') { const input = await body(req, 2048); pairingActive(); return json(res, 200, await wakeSender.send(input)); }
         if (url.pathname === '/api/license' && req.method === 'GET') return json(res, 200, await licenseView());
         if (url.pathname === '/api/license/challenge' && req.method === 'POST') return json(res, 200, licenseProof.create(paired.id, await body(req)));

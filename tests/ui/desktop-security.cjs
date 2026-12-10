@@ -25,3 +25,15 @@ test('desktop explains the active transport and automatic first-pair identity fl
     assert.equal($('#connection-mode').textContent,'连接服务启动后显示连接方式');assert.equal($('#secure-pairing').hidden,true);assert.equal($('#error').textContent,state.error);
   }finally{w.close();}
 });
+test('Windows exposes explicit administrator-backed service setup and preserves login startup while enabled',async()=>{
+  const dom=new JSDOM(html,{runScripts:'outside-only',url:'http://localhost'}),w=dom.window,calls=[];
+  const state={running:true,packaged:true,os:'win32',name:'Windows',version:'0.4.6-beta.2',addresses:[],devices:[],fileTargets:[],fileJobs:[],autoStart:false,windowsService:{enabled:false}};
+  w.desktop={state:async()=>structuredClone(state),windowsService:async enabled=>{calls.push(enabled);state.windowsService={enabled,running:enabled};state.autoStart=enabled;return structuredClone(state);}};w.setInterval=()=>1;
+  try{
+    w.eval(fs.readFileSync(path.join(base,'panel.js'),'utf8'));await settle();const $=s=>w.document.querySelector(s);
+    assert.equal($('#windows-service-card').hidden,false);assert.equal($('#windows-service-toggle').disabled,false);
+    $('#windows-service-toggle').click();await settle();assert.deepEqual(calls,[true]);assert.equal($('#auto-start').checked,true);assert.equal($('#auto-start').disabled,true);assert.match($('#windows-service-state').textContent,/已启用/);
+    $('#windows-service-toggle').click();await settle();assert.deepEqual(calls,[true,false]);assert.equal($('#auto-start').disabled,false);
+    state.os='darwin';w.dispatchEvent(new w.Event('focus'));await settle();assert.equal($('#windows-service-card').hidden,true);
+  }finally{w.close();}
+});

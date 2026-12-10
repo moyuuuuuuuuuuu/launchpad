@@ -31,8 +31,8 @@ android {
         applicationId 'com.moyuu.launchpad'
         minSdk 26
         targetSdk 35
-        versionCode 14
-        versionName '0.4.6-beta.2'
+        versionCode 15
+        versionName '0.4.6-beta.3'
         manifestPlaceholders = [launchpadAppLabel: '启动台']
         buildConfigField 'boolean', 'DIRECT_INSTALLER', distribution == 'direct' ? 'true' : 'false'
     }

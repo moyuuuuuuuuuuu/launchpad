@@ -1,5 +1,5 @@
 import { openShortcut } from './extended-platform.mjs';
-export { getAudioDevices, setAudioDevice, setMicrophoneMuted, readClipboard, writeClipboard, wakeDisplay, validateShortcut } from './extended-platform.mjs';
+export { getAudioDevices, setAudioDevice, setMicrophoneMuted, readClipboard, writeClipboard, wakeDisplay, createWakeDisplay, validateShortcut } from './extended-platform.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readdir, stat, readFile } from 'node:fs/promises';

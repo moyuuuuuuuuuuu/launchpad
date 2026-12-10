@@ -17,6 +17,7 @@ const dom = new JSDOM(html, {
   virtualConsole: virtual,
 });
 const w = dom.window;
+let desktopAvailable = !process.argv.includes('--prelogin');
 let clockTick;
 const realInterval = w.setInterval.bind(w);
 w.setInterval = (fn, ms) => { if (ms === 1000) clockTick = fn; return realInterval(fn, ms); };
@@ -71,6 +72,7 @@ w.fetch = async (url, opts = {}) => {
       actions: ['lock', 'shutdown'],
       audio: { available: true, volume: 30 },
       metrics: {},
+      ...(desktopAvailable ? {} : { desktopSession: { available: false, reason: 'login-required' } }),
     };
   if (route === "/api/apps")
     data = {
@@ -92,6 +94,8 @@ w.fetch = async (url, opts = {}) => {
 const nativeMode = process.argv.includes('--native') || process.argv.includes('--ios');
 const nativePolicies = [];
 const saverPowerEvents = [];
+let fileHub;
+let fileHubRequestGate;
 if (nativeMode) w.LaunchpadNative = {
   loadState: () => w.localStorage.getItem('launchpad-state'),
   saveState: value => w.localStorage.setItem('launchpad-state', value),
@@ -159,6 +163,13 @@ for (const file of [
   "app.js",
 ]) {
   w.eval(fs.readFileSync(base + file, "utf8"));
+  if (file === 'file-hub.js') {
+    const createHub = w.createLaunchpadFileHub;
+    w.createLaunchpadFileHub = context => (fileHub = createHub({ ...context, api: async (...args) => {
+      if (fileHubRequestGate) await fileHubRequestGate;
+      return context.api(...args);
+    } }));
+  }
   if (file === 'power-policy.js') {
     const createPower = w.createLaunchpadPowerPolicy;
     w.createLaunchpadPowerPolicy = (...args) => {
@@ -179,6 +190,16 @@ const $ = (s) => w.document.querySelector(s),
 const wait = () => new Promise((r) => setImmediate(r));
 (async () => {
   await wait();
+  if (process.argv.includes('--prelogin')) {
+    assert.match($('.lp-statusline').textContent,/已开机.*桌面就绪/);
+    assert.equal($('.lp-apps .lp-pad').getAttribute('aria-disabled'),'true');
+    $('.lp-apps .lp-pad').click(); await wait();
+    assert.equal(calls.filter(call=>new URL(call.url).pathname==='/api/launch').length,0);
+    desktopAvailable=true;w.launchpadSuspend();w.launchpadResume();await new Promise(resolve=>setTimeout(resolve,20));
+    assert.match($('.lp-statusline').textContent,/已连接/);
+    assert.equal($('.lp-apps .lp-pad').getAttribute('aria-disabled'),'false');
+    dom.window.close();console.log('Pre-login UI passed: online presence, desktop actions gated, login restores normal controls.');return;
+  }
   assert.ok($(".sf-home"));
   assert.equal($('#lp-dark').dataset.mobileLayout, 'true');
   const operationOrder=()=>all('.sf-tools>.lp-system-slot').map(slot=>slot.dataset.systemId);
@@ -549,6 +570,35 @@ const wait = () => new Promise((r) => setImmediate(r));
   $('.lp-sleep').click();
   assert.equal($('#lp-dark').dataset.theme, 'dark');
   w.Date = RealDate;
+  // Slow background presence checks must not prevent automatic screensaving.
+  {
+    const originalNow = w.Date.now;
+    let releaseProbe;
+    const pendingProbe = new Promise(resolve => { releaseProbe = resolve; });
+    try {
+      $('.lp-brand').click();
+      $('.lp-idle').value = '300'; $('.lp-idle').dispatchEvent(new w.Event('change'));
+      const lastActivity = originalNow() + 11000;
+      w.Date.now = () => lastActivity;
+      $('#lp-dark').dispatchEvent(new w.Event('pointerdown', {bubbles:true}));
+      fileHubRequestGate = pendingProbe;
+      fileHub.resume();
+      for (let i = 0; i < 50 && !fileHub.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+      assert.equal(fileHub.busy, true, 'background file presence probe is outstanding');
+      w.Date.now = () => lastActivity + 299000;
+      clockTick();
+      assert.equal($('.lp-sleep').hidden, true, 'screensaver waits for the configured five minutes');
+      w.Date.now = () => lastActivity + 301000;
+      clockTick();
+      assert.equal($('.lp-sleep').hidden, false, 'slow background communication cannot block automatic screensaving');
+      assert.equal(fileHub.busy, true, 'entering screensaver leaves the outstanding transfer check intact');
+      $('.lp-sleep').click();
+    } finally {
+      w.Date.now = originalNow; fileHubRequestGate = null; releaseProbe();
+      $('.lp-idle').value = '0'; $('.lp-idle').dispatchEvent(new w.Event('change'));
+    }
+    await wait();
+  }
   $('.lp-devices .lp-iconbtn').click();
   assert.equal(w.document.activeElement.id, 'lp-dialogtitle', 'modal focus is ready immediately');
   w.document.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', {key:'Escape',bubbles:true}));

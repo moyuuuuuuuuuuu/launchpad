@@ -6,11 +6,24 @@ const { pathToFileURL } = require('node:url');
 let window, tray, agent, quitting = false, serverError = '', launchError = '', lockAvailable = null;
 const { createServicePower } = require('./service-power.cjs');
 const servicePower = createServicePower(powerSaveBlocker);
-const port = Number(process.env.LAUNCHPAD_PORT || 43120);
+let port = Number(process.env.LAUNCHPAD_PORT || 43120);
 const resources = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '..');
 if (process.env.LAUNCHPAD_DESKTOP_DATA) app.setPath('userData', process.env.LAUNCHPAD_DESKTOP_DATA);
 const settingsPath = () => path.join(app.getPath('userData'), 'desktop-settings.json');
 let desktopSettings = { autoStart: false, keepAvailable: true };
+const windowsBackground = require('./windows-service.cjs');
+let windowsConnection, windowsLease, quitCleanup = false;
+async function attachWindowsService() {
+  if (process.platform !== 'win32') return;
+  windowsConnection = await windowsBackground.readConnection(resources);
+  if (!windowsConnection?.enabled) return;
+  if (process.env.LAUNCHPAD_PORT && Number(process.env.LAUNCHPAD_PORT) !== windowsConnection.port) throw new Error('当前端口与 Windows 后台服务配置不同，请恢复安装时的端口后重试');
+  port = windowsConnection.port;
+  if (agent && path.resolve(agent.dataDir).toLowerCase() !== path.resolve(windowsConnection.dataDir).toLowerCase()) throw new Error('后台服务属于另一份电脑配置，原配对数据已保留');
+  if (!windowsLease) windowsLease = await windowsBackground.createLease({ connection: windowsConnection, resources,
+    onBusy: async () => { await agent?.close(); serverError = '另一个 Windows 桌面会话正在使用控制端'; } });
+  await windowsLease.acquire();
+}
 async function settings() { try { desktopSettings = { ...desktopSettings, ...JSON.parse(await fs.readFile(settingsPath(), 'utf8')) }; } catch {} }
 function addresses() {
   if(!agent?.server.listening)return [];
@@ -24,20 +37,21 @@ function snapshot() {
   const running = !!agent?.server.listening;
   const pairing = running ? agent.pairingSnapshot() : { code:'', expiresAt:0 };
   const info=running?agent.info():null, computerTrust=info?.transport.scheme==='https'?{type:'launchpad-computer-trust',schema:1,id:info.id,publicKey:info.publicKey}:null;
-  return { computerTrust, transport:info?.transport || null, keepAvailable:desktopSettings.keepAvailable !== false, keepingAwake:servicePower.active, version: app.getVersion(), running, error: serverError || launchError || info?.transport.renewalError || info?.transport.peerSecurityError || '', discoveryError: agent?.discoveryError || '', lockAvailable, addresses: addresses(), port, pairCode: pairing.code, pairExpiry: pairing.expiresAt, name:agent?.info().name || os.hostname(), os: process.platform, autoStart: login.openAtLogin, packaged: app.isPackaged, devices: agent?.listDevices() || [], fileTargets:agent?.fileMesh.targets()||[], fileJobs:agent?.fileMesh.list()||[], accessibility: process.platform === 'darwin' ? systemPreferences.isTrustedAccessibilityClient(false) : true };
+  return { windowsService: process.platform === 'win32' ? { enabled: windowsConnection?.enabled === true, ...windowsLease?.state() } : null, computerTrust, transport:info?.transport || null, keepAvailable:desktopSettings.keepAvailable !== false, keepingAwake:servicePower.active, version: app.getVersion(), running, error: serverError || launchError || info?.transport.renewalError || info?.transport.peerSecurityError || '', discoveryError: agent?.discoveryError || '', lockAvailable, addresses: addresses(), port, pairCode: pairing.code, pairExpiry: pairing.expiresAt, name:agent?.info().name || os.hostname(), os: process.platform, autoStart: login.openAtLogin, packaged: app.isPackaged, devices: agent?.listDevices() || [], fileTargets:agent?.fileMesh.targets()||[], fileJobs:agent?.fileMesh.list()||[], accessibility: process.platform === 'darwin' ? systemPreferences.isTrustedAccessibilityClient(false) : true };
 }
 async function startServer({repairClock=false}={}) {
   if (agent?.server.listening) return;
   try {
+    await attachWindowsService();
     const { createAgent } = await import(pathToFileURL(path.join(resources, 'agent/server.mjs')).href);
-    agent = await createAgent({version:app.getVersion(),transport:process.env.LAUNCHPAD_TRANSPORT,tlsRepairClock:repairClock===true});
+    agent = await createAgent({version:app.getVersion(),dataDir:windowsConnection?.enabled?windowsConnection.dataDir:undefined,transport:process.env.LAUNCHPAD_TRANSPORT,tlsRepairClock:repairClock===true});
     await new Promise((resolve, reject) => { agent.server.once('error', reject); agent.server.listen(port, process.env.LAUNCHPAD_HOST || '0.0.0.0', resolve); });
     serverError = '';
     servicePower.update(process.platform === 'darwin' && desktopSettings.keepAvailable !== false);
     agent.server.once('close', () => servicePower.update(false));
     const { getLockSupport } = await import(pathToFileURL(path.join(resources, 'agent/platform.mjs')).href);
     lockAvailable = await getLockSupport().catch(() => false);
-  } catch (error) { await agent?.close().catch(()=>{}); serverError = error.code === 'EADDRINUSE' ? `端口 ${port} 已被占用。请退出旧版命令行控制端，再点击重试。` : error.message; }
+  } catch (error) { await agent?.close().catch(()=>{}); await windowsLease?.release(); windowsLease = null; serverError = error.code === 'EADDRINUSE' ? `端口 ${port} 已被占用。请退出旧版命令行控制端，再点击重试。` : error.message; }
 }
 function show() { if (!window) makeWindow(); window.show(); window.focus(); }
 function makeWindow() {
@@ -53,11 +67,12 @@ function updateTray() {
   tray?.setContextMenu(Menu.buildFromTemplate([
     { label: '打开启动台控制端', click: show },
     { label: agent?.server.listening ? '控制服务正在运行' : '控制服务未启动', enabled: false },
-    { label: '开机启动', type: 'checkbox', checked: loginSettings().openAtLogin, click: async item => { try { await setAutoStart(item.checked); } catch (error) { dialog.showErrorBox('自启动设置失败', error.message); } } },
-    { type: 'separator' }, { label: '退出控制端', click: () => { quitting = true; app.quit(); } }
+    { label: '登录后自动启动', type: 'checkbox', checked: loginSettings().openAtLogin, click: async item => { try { await setAutoStart(item.checked); } catch (error) { dialog.showErrorBox('自启动设置失败', error.message); } } },
+    { type: 'separator' }, { label: windowsConnection?.enabled ? '退出桌面端（保留后台在线）' : '退出控制端', click: () => { quitting = true; app.quit(); } }
   ]));
 }
 async function setAutoStart(enabled) {
+  if (!enabled && windowsConnection?.enabled) throw new Error('请先停用登录前后台服务，再关闭登录后自动启动');
   if (!app.isPackaged && !process.env.LAUNCHPAD_ALLOW_DEV_AUTOSTART) throw new Error('请在打包后的软件中设置开机启动');
   app.setLoginItemSettings({ openAtLogin: !!enabled, path: process.execPath, args: ['--hidden'] });
   desktopSettings.autoStart = !!enabled;
@@ -75,13 +90,29 @@ else {
     tray = new Tray(image); tray.setToolTip('启动台控制端'); tray.on('click', show); updateTray();
   });
   app.on('window-all-closed', () => {});
-  app.on('before-quit', () => { quitting = true; servicePower.update(false); agent?.server.close(); });
+  app.on('before-quit', event => {
+    quitting = true; servicePower.update(false);
+    if (!windowsLease || quitCleanup === true) { agent?.server.close(); return; }
+    event.preventDefault();
+    if (quitCleanup === 'pending') return;
+    quitCleanup = 'pending';
+    void (async () => { await agent?.close(); await windowsLease.release(); quitCleanup = true; app.quit(); })().catch(error => { quitCleanup = false; quitting = false; serverError = error.message; dialog.showErrorBox('退出未完成', error.message); });
+  });
 }
 ipcMain.handle('desktop:state', async event => { trusted(event); await agent?.fileMesh.refreshTargets(); return snapshot(); });
 ipcMain.handle('desktop:renew', event => { trusted(event); agent?.renewPairing(); return snapshot(); });
-ipcMain.handle('desktop:retry', async event => { trusted(event); if(agent?.server.listening)await agent.refreshTls({repairClock:true}).catch(()=>{});else await startServer({repairClock:true}); updateTray(); return snapshot(); });
+ipcMain.handle('desktop:retry', async event => { trusted(event); if(agent?.server.listening){if(windowsConnection?.enabled)await attachWindowsService();await agent.refreshTls({repairClock:true}).catch(()=>{});}else await startServer({repairClock:true}); updateTray(); return snapshot(); });
 ipcMain.handle('desktop:revoke', async (event, id) => { trusted(event); await agent?.revokeDevice(String(id)); return snapshot(); });
 ipcMain.handle('desktop:autoStart', async (event, value) => { trusted(event); return setAutoStart(!!value); });
+ipcMain.handle('desktop:windowsService', async (event, enabled) => {
+  trusted(event);
+  if (process.platform !== 'win32' || !app.isPackaged) throw new Error('请在新版 Windows 安装版中设置后台服务');
+  if (!agent?.server.listening) throw new Error('请先启动连接服务，再设置 Windows 后台服务');
+  windowsConnection = await windowsBackground.configure({ enabled: !!enabled, resources, executable: process.execPath, dataDir: agent.dataDir, port });
+  if (enabled) { await setAutoStart(true); await attachWindowsService(); }
+  else { windowsLease?.dispose(); windowsLease = null; }
+  updateTray(); return snapshot();
+});
 ipcMain.handle('desktop:copy', (event, text) => { trusted(event); if (typeof text !== 'string' || text.length > 1024) return; clipboard.writeText(text); });
 ipcMain.handle('desktop:permissions', event => { trusted(event); if (process.platform === 'darwin') shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'); });
 ipcMain.handle('desktop:test', async (event, action) => { trusted(event); if (!['desktop', 'screenshot', 'lock'].includes(action)) throw new Error('不支持的测试'); const { performAction } = await import(pathToFileURL(path.join(resources, 'agent/platform.mjs')).href); const { operationError } = await import(pathToFileURL(path.join(resources, 'agent/errors.mjs')).href); try { await performAction(action); } catch (error) { throw new Error(operationError(error)); } return { ok: true }; });

@@ -1,7 +1,7 @@
 {
   "name": "launchpad-companion",
   "productName": "启动台控制端",
-  "version": "0.4.6-beta.2",
+  "version": "0.4.6-beta.3",
   "license": "Apache-2.0",
   "description": "启动台电脑控制端",
   "author": "Launchpad",
@@ -18,6 +18,7 @@
     "electron-builder": "26.18.0"
   },
   "build": {
+    "beforePack": "./windows-service/before-pack.cjs",
     "appId": "com.moyuu.launchpad.companion",
     "asar": true,
     "directories": {
@@ -33,7 +34,8 @@
       "tray.png",
       "package.json",
       "icon.png",
-      "service-power.cjs"
+      "service-power.cjs",
+      "windows-service.cjs"
     ],
     "extraResources": [
       {
@@ -95,14 +97,29 @@
       "sign": "./sign-mac.cjs"
     },
     "win": {
+      "extraResources": [
+        {
+          "from": "windows-service",
+          "to": "windows-service",
+          "filter": [
+            "setup.ps1",
+            "winsw.json",
+            "build-version.json",
+            "LICENSE-WinSW.txt",
+            "bin/launchpad-service.exe"
+          ]
+        }
+      ],
       "target": "nsis",
       "artifactName": "launchpad-companion-${version}-windows-${arch}-setup.${ext}",
       "icon": "icon.png",
       "signExecutable": false
     },
     "nsis": {
+      "include": "windows-service/installer.nsh",
+      "perMachine": true,
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "启动台控制端",

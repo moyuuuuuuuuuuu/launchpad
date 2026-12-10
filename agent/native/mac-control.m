@@ -23,7 +23,24 @@ int main(int argc, const char *argv[]) {
         if ([command isEqualToString:@"mic-mute"] && argc==3) {if(!setMicMuted([@(argv[2]) isEqualToString:@"true"])){fputs("当前麦克风不支持系统静音，请检查设备控制软件\n",stderr);return 2;}json(micStatus());return 0;}
         if ([command isEqualToString:@"clipboard-read"]) {json(@{@"text":[NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] ?: @""});return 0;}
         if ([command isEqualToString:@"clipboard-write"]) {NSData *data=[NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile];NSString *text=[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];if(!text||data.length>200000)return 2;[NSPasteboard.generalPasteboard clearContents];[NSPasteboard.generalPasteboard setString:text forType:NSPasteboardTypeString];json(@{@"ok":@YES});return 0;}
-        if ([command isEqualToString:@"wake-display"]) {IOPMAssertionID assertion=0;IOReturn code=IOPMAssertionDeclareUserActivity(CFSTR("Launchpad wake display"),kIOPMUserActiveLocal,&assertion);if(code!=kIOReturnSuccess)return 2;json(@{@"ok":@YES});return 0;}
+        if ([command isEqualToString:@"wake-display-worker"]) {
+            IOPMAssertionID assertion = kIOPMNullAssertionID;
+            char line[256];
+            while (fgets(line, sizeof(line), stdin)) {
+                @autoreleasepool {
+                    NSData *data = [@(line) dataUsingEncoding:NSUTF8StringEncoding];
+                    NSDictionary *request = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                    if (![request isKindOfClass:NSDictionary.class] || ![request[@"id"] isKindOfClass:NSNumber.class]) break;
+                    // Re-arm the same assertion only on an explicit wake request.
+                    // Its system timeout still follows the user's display settings.
+                    IOReturn code = IOPMAssertionDeclareUserActivity(CFSTR("Launchpad wake display"), kIOPMUserActiveLocal, &assertion);
+                    json(code == kIOReturnSuccess ? @{@"id":request[@"id"], @"ok":@YES} : @{@"id":request[@"id"], @"error":@"Mac 屏幕唤醒失败"});
+                    fflush(stdout);
+                }
+            }
+            if (assertion != kIOPMNullAssertionID) IOPMAssertionRelease(assertion);
+            return 0;
+        }
         if ([command isEqualToString:@"lock"] || [command isEqualToString:@"check-lock"]) {
             void *framework = dlopen("/System/Library/PrivateFrameworks/login.framework/login", RTLD_LAZY);
             void (*lockScreen)(void) = framework ? dlsym(framework, "SACLockScreenImmediate") : NULL;

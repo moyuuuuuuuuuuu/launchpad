@@ -4,6 +4,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { powershellArguments } from "./windows-shell.mjs";
 import { createHash } from "node:crypto";
+import { createMacDisplayWake } from './display-wake.mjs';
+const defaultMacDisplayWake = createMacDisplayWake();
+export function createWakeDisplay() {
+  const mac = createMacDisplayWake();
+  return { wake: () => process.platform === 'darwin' ? mac.wake() : wakeDisplay(), close: () => mac.close() };
+}
 const here = path.dirname(fileURLToPath(import.meta.url));
 const quote = (s) => "'" + s.replaceAll("'", "''") + "'";
 function run(file, args, input) {
@@ -106,7 +112,7 @@ export async function writeClipboard(text) {
 }
 export async function wakeDisplay() {
   if (process.platform === "darwin") {
-    await native("wake-display");
+    await defaultMacDisplayWake.wake();
     return;
   }
   if (process.platform === "win32") {

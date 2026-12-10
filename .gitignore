@@ -44,6 +44,7 @@ scene-history/
 # Local build snapshots, caches and generated release staging
 work/
 desktop/dist-*/
+/desktop/windows-service/build-version.json
 
 **/tls-certificate.json.before-clock-repair-*.json
 

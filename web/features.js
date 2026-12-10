@@ -1551,5 +1551,8 @@ window.createLaunchpadFeatures = function (context) {
     get busy() {
       return runner.busy || operationBusy || context.fileHub?.busy || !overlay.hidden;
     },
+    get screensaverBlocked() {
+      return runner.busy || operationBusy || !overlay.hidden;
+    },
   };
 };
