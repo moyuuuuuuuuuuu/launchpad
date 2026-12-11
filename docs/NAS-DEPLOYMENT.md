@@ -1,9 +1,10 @@
 # NAS／Komodo／Cloudflare Tunnel 部署
 
-更新：2026-12-06。用户指定 NAS 承载后端，现有 Komodo 与 Cloudflare 已登录。此文区分预发布联通检查和可售生产服务。
+更新：2026-12-11。用户指定 NAS 承载后端，现有 Komodo 与 Cloudflare 已登录。此文区分预发布联通检查和可售生产服务。
 
 ## 当前状态
 
+- Element Plus [管理后台](https://launcher-manager.moyuu.ink) 已部署到同一 Stack，配置管理员 `moyuu`，通过“群晖”Tunnel 转发至 `http://127.0.0.1:18097`。公网 HTTPS、页面与资源完整性、未登录 401、未知来源 403、HTTP 308 跳转，以及 NAS 内真实管理员登录／查询／退出均通过。详见末尾 2026-12-11 记录与 [后台使用说明](ADMIN.md)。
 - 已通过管理界面确认群晖 NAS 为 x86_64，Docker 数据目录在 `/volume1/docker`，Komodo 连接正常；现有“群晖”Tunnel 健康。
 - 独立 [launchpad-licensing-staging Stack](https://komodo.moyuu.ink/stacks/6b142bd8c991c9a5e5f6bc5f) 已实际构建并运行，最终 Post Deploy 全部通过。其他 Stack、数据库、已有 Tunnel 路由和凭据未修改。
 - 用户已确认开放预发布 API，域名 [launchpad-api.moyuu.ink](https://launchpad-api.moyuu.ink/healthz) 已经“群晖”Tunnel 指向 `http://127.0.0.1:18096`，Cloudflare 自动创建对应 CNAME，原有 21 条路由保留。源站发布地址已核对为 `127.0.0.1:18096`，本机经 NAS 的 LAN IP 连接该端口失败；没有路由器端口映射。
@@ -20,9 +21,11 @@ node tools/package-licensing-service.mjs --output /absolute/new/bundle
 node tools/prepare-nas-deployment.mjs /absolute/new/nas-kit
 ```
 
-两个目标均须不存在，不覆盖已有包。当前打包器按明确名单生成 38 个文件（含邮件与价格模块，已部署到 NAS 预发布），以及逐文件 SHA-256 清单。包内有独立包元数据、启动入口和 Docker 构建排除规则。配置、密钥、数据库、配对、测试和其他未审阅文件不进入镜像。启动前核对文件集合、内容和配置；完整性校验不能替代可信传输或发行签名。
+两个目标均须不存在，不覆盖已有包。当前打包器按明确名单生成 47 个文件（含后台服务与已构建页面），以及逐文件 SHA-256 清单；打包前须先在 `admin/` 执行 `npm ci` 和 `npm run build`。包内有独立包元数据、启动入口和 Docker 构建排除规则。配置、密钥、数据库、配对、测试和其他未审阅文件不进入镜像。启动前核对文件集合、内容和配置；完整性校验不能替代可信传输或发行签名。
 
 `prepare-nas-deployment.mjs` 生成预发布用 Compose、代码归档、构建脚本、部署后检查和本机交接页面。交接页只含此次代码，不含密钥；如通过本机 HTTP 提供，只监听 loopback，完成传输后关闭。构建脚本先核对归档 SHA-256，然后在 NAS 本地构建两个带清单标识的镜像，并在无网络、只读容器里再次验证部署文件。不推送镜像注册表，也不要求提交或推送当前工作树。
+
+包含 Element Plus 页面时，内嵌归档可能超过 Komodo `sh -c` 的单参数长度上限。此时生成交接包时加 `--archive-url https://可信下载主机/固定版本/bundle.tar.gz`，将生成的 `bundle.tar.gz` 原字节上传至该地址后再部署。工具只接受无凭据、查询或片段的 HTTPS URL，下载及重定向仅允许 HTTPS，继续校验本地产生的归档 SHA-256；不能把另一轮重新打包的文件上传后沿用旧摘要。该选项不自动上传、创建远端分支或发布 Release。
 
 服务镜像基于官方 `node:24.23.0-bookworm-slim`，代理基于官方 `nginx:stable-alpine`，两者均已从官方 registry 读取并固定 OCI index 的 SHA-256，记录在 `deploy/licensing/runtime.json` 与 Dockerfile。标签只用于说明；改为其他仓库下载时仍要求同一固定摘要。官方 Node 下载地址和 SHA-256 也在该文件；已独立下载 macOS arm64 发行包、校验后运行，系统 Node 未替换。
 
@@ -129,3 +132,13 @@ HTTP 探测发现原设置会直接返回接口，因此新增一条专用 [HTTP
 - 实际 NAS 新镜像使用独立临时数据库、临时签发身份和内存邮件替身，完成注册、手动月期赠送、HTTP 导出、账户匹配、秘密／内部备注排除及未登录拒绝，状态 0；没有读取真实账户资料文件或发送邮件，临时数据已清理。
 - 真实账户的只读管理核查确认 Pro 仍有效、已用 1 个席位、截止仍为 `2027-01-05T18:02:05.938Z`（北京时间 2027-01-06 02:02:05.938），未重复授予或延长。
 - 新 Android 覆盖更新包位于 `work/account-export-preview-20261206/`，签名、资源和校验和已核对，包含前次登录修复；本轮不要求再次更新已修好的 Mac 控制端。iOS 未签名构建不能视为已交付安装包；系统保存对话框仍待真机验收。
+
+## 2026-12-11 Element Plus 管理后台
+
+- 北京时间 10:57:35 启动的 Komodo 部署在 46.2 秒内完成，预部署、Compose 校验、容器更新和 Post Deploy 四阶段均通过。代码提交为 `4c2e43b`，47 文件部署清单 SHA-256 为 `2457eaf46c8ef0c24e146274b50262f81137eda6f1ca3209a80993aa50a1aa15`；服务镜像 `launchpad-licensing-staging:2457eaf46c8ef0c2`，代理镜像为同标签加 `-edge`。原镜像保留。
+- 沿用原配置与数据卷。升级前停止本 Stack 并完成 `/data/pre-admin-2457eaf4.sqlite` 一致性备份，再恢复原容器继续更新。备份完整性和 schema 5 已复核；原配置备份为 `/config/service.before-admin-e393b8a3.json`，逐项比较确认除了新增 `admin` 外原配置完全一致，保留签发、认证和邮件身份。服务恢复后的正常注册／会话／限流活动会改变部分表计数，不能把运行中的全表计数与备份完全相等当作验收条件。
+- 按用户当次确认创建 `moyuu`，随机初始凭据仅存于配置卷的 `/config/admin-bootstrap.json`，摘要为 `/config/admin-password.hash`，两文件权限均实检为 400。NAS 内通过真实 Nginx 入口完成登录、会话、概览、用户／设备／授权／审计查询和退出；只输出验证结果，没有输出密码、Cookie、CSRF 或真实账户明细。此次部署验收没有创建客户账户或执行授予、撤销、停用等业务写操作。
+- 原固定基础镜像缓存再次缺失，从保留的旧业务镜像恢复完全相同的官方配置和基础层前缀，校验 ID 后装载；没有升级运行时。后台包内嵌脚本超过 Linux 单参数长度限制，因此改为下载固定提交的 [部署归档](https://github.com/moyuuuuuuuuuuu/launchpad/blob/e55290f1807469dc4d7326cb6c380ac0e406779d/deploy/licensing/bundles/admin-2457eaf4.tar.gz)，位于独立 `codex/admin-deploy-bundle` 分支，归档 SHA-256 为 `ad9b5af6532300a9c7170a8cbdce53385d33a233c48707d2cc5ab90f02b3752f`。NAS 直连 GitHub 超时，实际使用已有 `github.moyuu.ink` 加速通道，下载后仍严格校验该摘要，再无网络构建并验证完整文件清单。两次失败均发生在原服务和配置变更之前。
+- 新增“群晖”Tunnel 第 23 条路由：`launcher-manager.moyuu.ink` → `http://127.0.0.1:18097`，Cloudflare 自动创建 CNAME 指向既有 Tunnel `846f343c-3510-4609-88ec-eac024e5dd32`。原 22 条路由保留。宿主仅增加 loopback `18097 → 8081 → 7194`，原 API 的 `18096 → 8080 → 7193` 保留；不用路由器开放端口。使用单级子域名匹配已有 Universal SSL，无需新增付费证书。
+- 新增独立 [Launchpad Manager HTTPS 规则](https://dash.cloudflare.com/8ef55721821be36a8e59eca14245b38d/moyuu.ink/rules/redirect-rules/740687121dbc4b8997d1bb0f9d23117b)：仅匹配 `http://launcher-manager.moyuu.ink/*`，308 到相同 HTTPS 主机，保留路径、查询和请求方法。规则免费额度为 2/10，原 API 专用规则未修改。
+- 公网正常 TLS 校验通过：HTML 200、JS/CSS 与部署包 SHA-256 相同、`no-store` 与 HSTS、未登录会话和概览 401、未知 Origin 403；HTTP GET／POST 实测 308 并保留路径和查询。原 API 健康、邮件启用、付款关闭、账户导出和鉴权保持。没有发起邮件或支付；此后台不把预发布签发服务改成可售生产服务。

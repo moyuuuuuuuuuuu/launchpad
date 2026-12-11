@@ -93,6 +93,7 @@ test('development bootstrap is explicit, preserves credentials and refuses parti
 test('NAS handoff transfers the exact verified archive and keeps the service private',async()=>temporary(async root=>{
  const output=path.join(root,'kit'),report=await prepareNasDeployment(output),script=await readFile(path.join(output,'komodo-predeploy.sh'),'utf8');
  const encoded=script.match(/printf '%s' '([A-Za-z0-9+/=]+)' \| base64 -d/);assert(encoded,'Archive is explicitly embedded');const bytes=Buffer.from(encoded[1],'base64');assert.equal(createHash('sha256').update(bytes).digest('hex'),report.archiveSha256);
+ assert.deepEqual(await readFile(path.join(output,'bundle.tar.gz')),bytes);
  const listed=spawnSync('/usr/bin/tar',['-tzf','-'],{input:bytes,encoding:'utf8'});assert.equal(listed.status,0,listed.stderr);assert.deepEqual(listed.stdout.trim().split('\n').filter(name=>!name.endsWith('/')).map(name=>name.replace(/^\.\//,'')).sort(),await bundleFiles(path.join(output,'bundle')));
  // macOS tar can hide AppleDouble entries when listing; check raw headers as Linux extraction will see them.
  const raw=gunzipSync(bytes),names=[];for(let offset=0;offset+512<=raw.length;){const header=raw.subarray(offset,offset+512),name=header.subarray(0,100).toString().split('\0')[0];if(!name)break;const size=parseInt(header.subarray(124,136).toString().replace(/\0/g,'').trim()||'0',8),type=String.fromCharCode(header[156]);assert(!name.split('/').some(part=>part.startsWith('._')),'AppleDouble metadata must not enter a Linux bundle');if(type==='0'||type==='\0')names.push(name.replace(/^\.\//,''));offset+=512+Math.ceil(size/512)*512;}
@@ -102,6 +103,10 @@ test('NAS handoff transfers the exact verified archive and keeps the service pri
  await assert.rejects(prepareNasDeployment(output),{code:'EEXIST'});
  await assert.rejects(prepareNasDeployment(path.join(root,'unsafe'),{registryMirror:'example.test/$(unsafe)'}));
  const mirrored=await prepareNasDeployment(path.join(root,'mirror'),{registryMirror:'public.ecr.aws/docker',emailConfigured:true});assert(mirrored.bases.node.startsWith('public.ecr.aws/docker/library/node@sha256:'));assert.equal(mirrored.manifestSha256,report.manifestSha256);assert.match(await readFile(path.join(root,'mirror/komodo-postdeploy.sh'),'utf8'),/assert.equal\(metadata.emailConfigured,true\)/);assert.match(await readFile(path.join(root,'mirror/komodo-staging-recovery.sh'),'utf8'),/assert.equal\(metadata.emailConfigured,true\)/);
+ const downloaded=await prepareNasDeployment(path.join(root,'download'),{archiveUrl:'https://artifacts.example.test/commit/bundle.tar.gz'}),downloadScript=await readFile(path.join(root,'download/komodo-predeploy.sh'),'utf8');
+ assert.equal(downloaded.manifestSha256,report.manifestSha256);assert(downloadScript.length<32768);assert(!downloadScript.includes('base64 -d'));assert(downloadScript.includes(downloaded.archiveSha256));
+ assert.equal(createHash('sha256').update(await readFile(path.join(root,'download/bundle.tar.gz'))).digest('hex'),downloaded.archiveSha256);assert.equal(spawnSync('/bin/sh',['-n',path.join(root,'download/komodo-predeploy.sh')]).status,0);
+ for(const archiveUrl of ['http://artifacts.example.test/bundle.tar.gz','https://user:password@artifacts.example.test/bundle.tar.gz',"https://artifacts.example.test/';touch /tmp/no",'https://artifacts.example.test/bundle.tar.gz?token=secret','https://artifacts.example.test/bundle.tar.gz#fragment'])await assert.rejects(prepareNasDeployment(path.join(root,'unsafe-url'),{archiveUrl}));
 }));
 
 test('the real deployment probe checks public Host and refuses unintended email, payment or release enablement',async()=>{

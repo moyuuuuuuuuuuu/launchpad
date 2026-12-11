@@ -44,9 +44,15 @@ try {
 }
 
 /** Private Komodo staging handoff; contains source code, never production secrets or user databases. */
-export async function prepareNasDeployment(output,{registryMirror,preloadedImages,imageOrigin,emailConfigured=false,adminConfigured=false}={}){
+export async function prepareNasDeployment(output,{registryMirror,preloadedImages,imageOrigin,archiveUrl,emailConfigured=false,adminConfigured=false}={}){
  if(typeof emailConfigured!=='boolean')throw new Error('Expected email state must be boolean');
  if(typeof adminConfigured!=='boolean')throw new Error('Expected admin state must be boolean');
+ if(archiveUrl!==undefined){
+  if(typeof archiveUrl!=='string'||archiveUrl.length>4096||/[\s'\\]/.test(archiveUrl))throw new Error('Archive URL must be a public HTTPS URL');
+  const url=new URL(archiveUrl);
+  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw new Error('Archive URL must use HTTPS without credentials, query or fragment');
+  archiveUrl=url.href;
+ }
  if(registryMirror!==undefined&&(typeof registryMirror!=='string'||!/^([a-z0-9]+(?:[.-][a-z0-9]+)+)(?::[0-9]{1,5})?(?:\/[a-z0-9][a-z0-9._-]*)*$/.test(registryMirror)))throw new Error('Registry prefix must have a hostname and optional namespace, without credentials');
  await mkdir(output,{mode:0o700});const bundle=path.join(output,'bundle'),report=await packageLicensingService({output:bundle});
  const runtime=JSON.parse(await readFile(path.join(bundle,'deploy/licensing/runtime.json'),'utf8'));
@@ -78,7 +84,7 @@ export async function prepareNasDeployment(output,{registryMirror,preloadedImage
 umask 077
 command -v timeout >/dev/null
 ${preload?'if '+offlineChecks.join(' && ')+'; then :; else\n'+preload+'fi\n':''}${imageGuards}task_dir=$(mktemp -d /tmp/launchpad-licensing-build.XXXXXXXX)
-printf '%s' '${archive.stdout.toString('base64')}' | base64 -d > "$task_dir/bundle.tgz"
+${archiveUrl?`curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 90 '${archiveUrl}' -o "$task_dir/bundle.tgz"`:`printf '%s' '${archive.stdout.toString('base64')}' | base64 -d > "$task_dir/bundle.tgz"`}
 printf '%s  %s\\n' '${digest}' "$task_dir/bundle.tgz" | sha256sum -c -
 mkdir "$task_dir/bundle"
 tar -xzf "$task_dir/bundle.tgz" -C "$task_dir/bundle"
@@ -126,7 +132,7 @@ docker start "$licensing" "$edge"
 trap - EXIT
 ${checks}
 `;
- for(const [name,value] of [['komodo-predeploy.sh',shell],['compose.yaml',compose],['komodo-postdeploy.sh',checks],['report.json',JSON.stringify({...report,archiveSha256:digest,image,edge,bases},null,2)+'\n']])await writeFile(path.join(output,name),value,{flag:'wx',mode:0o600});
+ for(const [name,value] of [['bundle.tar.gz',archive.stdout],['komodo-predeploy.sh',shell],['compose.yaml',compose],['komodo-postdeploy.sh',checks],['report.json',JSON.stringify({...report,archiveSha256:digest,...(archiveUrl?{archiveUrl}:{}),image,edge,bases},null,2)+'\n']])await writeFile(path.join(output,name),value,{flag:'wx',mode:0o600});
  if(preload)await writeFile(path.join(output,'komodo-preload.sh'),preload,{flag:'wx',mode:0o600});
  await writeFile(path.join(output,'komodo-staging-recovery.sh'),recovery,{flag:'wx',mode:0o600});
  const payload=JSON.stringify({compose,predeploy:shell,postdeploy:checks,preload,recovery}).replaceAll('<','\\u003c');
@@ -134,6 +140,6 @@ ${checks}
  return {...report,image,edge,bases,archiveSha256:digest};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1])).href){
- try{const [output,...args]=process.argv.slice(2),options={},names={'--registry-mirror':'registryMirror','--preloaded-images':'preloadedImages','--image-origin':'imageOrigin','--email-configured':'emailConfigured','--admin-configured':'adminConfigured'};if(args.length%2)throw 0;for(let i=0;i<args.length;i+=2){const name=names[args[i]];if(!name||Object.hasOwn(options,name)||!args[i+1])throw 0;if(name==='emailConfigured'||name==='adminConfigured'){if(!['true','false'].includes(args[i+1]))throw 0;options[name]=args[i+1]==='true';}else options[name]=args[i+1];}if(options.registryMirror&&options.preloadedImages)throw 0;const location=output?path.resolve(output):path.join(await mkdtemp(path.join(tmpdir(),'launchpad-nas-kit-')),'kit');const report=await prepareNasDeployment(location,options);console.log(JSON.stringify({output:location,...report}));}
+ try{const [output,...args]=process.argv.slice(2),options={},names={'--registry-mirror':'registryMirror','--preloaded-images':'preloadedImages','--image-origin':'imageOrigin','--archive-url':'archiveUrl','--email-configured':'emailConfigured','--admin-configured':'adminConfigured'};if(args.length%2)throw 0;for(let i=0;i<args.length;i+=2){const name=names[args[i]];if(!name||Object.hasOwn(options,name)||!args[i+1])throw 0;if(name==='emailConfigured'||name==='adminConfigured'){if(!['true','false'].includes(args[i+1]))throw 0;options[name]=args[i+1]==='true';}else options[name]=args[i+1];}if(options.registryMirror&&options.preloadedImages)throw 0;const location=output?path.resolve(output):path.join(await mkdtemp(path.join(tmpdir(),'launchpad-nas-kit-')),'kit');const report=await prepareNasDeployment(location,options);console.log(JSON.stringify({output:location,...report}));}
  catch{console.error('NAS staging handoff was not prepared; existing artifacts preserved.');process.exitCode=1;}
 }

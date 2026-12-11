@@ -1,6 +1,6 @@
 # 启动台管理后台
 
-2026-12-11。本地实现，尚未部署到 NAS。Vue 3 + Element Plus + Vite 页面接入现有中心授权服务，独立管理监听器默认关闭。
+2026-12-11。Vue 3 + Element Plus + Vite 页面已部署到 NAS，并通过现有“群晖”Tunnel 开放 [管理后台](https://launcher-manager.moyuu.ink)。配置管理员为 `moyuu`；登录、四类管理查询、退出和公网鉴权边界已验证。其他环境的独立管理监听器默认关闭。部署与备份记录见 [NAS 部署](NAS-DEPLOYMENT.md#2026-12-11-element-plus-管理后台)。
 
 ## 功能
 
@@ -51,11 +51,19 @@ node licensing-service/admin-password.mjs --output /absolute/private/admin-passw
 
 `passwordHashFile` 相对服务配置文件解析，Linux 权限为 600 或更严格。管理员密码使用独立 scrypt 摘要，不复用客户账户。用户名允许字母、数字及 `_.@-`，最多 64 个字符；密码长度为 12–128 字符。
 
-不配置 `admin` 时，不启动后台端口。管理端口必须不同于客户接口端口，只允许监听本机。生产访问使用独立 HTTPS 域名反向代理到此端口，保留公开 `Host`，传递原始 `Origin`；页面与 `/api/` 必须同源。管理来源独立于客户接口的 `allowedOrigins`。NAS 当前 Stack 没有发布此管理端口，部署时需单独接入私有反向代理。
+不配置 `admin` 时，不启动后台端口。管理端口必须不同于客户接口端口，只允许监听本机。生产访问使用独立 HTTPS 域名反向代理到此端口，保留公开 `Host`，传递原始 `Origin`；页面与 `/api/` 必须同源。管理来源独立于客户接口的 `allowedOrigins`。
 
 NAS 指定入口为 `https://launcher-manager.moyuu.ink`。管理代理使用独立的 `8081 → 7194`，宿主只映射 `127.0.0.1:18097:8081`，由“群晖” Tunnel 转发到 `http://127.0.0.1:18097`。生成交接包时指定 `--email-configured true --admin-configured true`；部署后检查同时验证原 API 和后台页面、未登录管理请求 401，以及两个宿主端口的 loopback 绑定。
 
 首次启用可在新镜像上显式执行 `node deploy/licensing/configure-admin.mjs https://launcher-manager.moyuu.ink moyuu`，需将原配置卷读写挂载到 `/config`。它备份原配置、保留签发身份和邮件设置、生成随机初始密码及摘要，并原子更新配置。初始凭据只写入配置卷中权限 400 的 `/config/admin-bootstrap.json`，不输出密码，也不进入 Stack、部署日志或代码。重复执行保留原管理员；发现不同配置或未完成文件会停止并保留现场。此命令不会自动在普通部署中启用后台。
+
+当前 NAS 的初始登录密码由管理员在自己的 Komodo NAS 终端查看；不要把输出贴入工单、源码或公开日志：
+
+```sh
+docker exec launchpad-licensing-staging-licensing-1 cat /config/admin-bootstrap.json
+```
+
+使用文件中的 `password` 登录上述 HTTPS 地址。仅查看初始凭据不会重置密码；首版界面尚不提供密码修改功能。
 
 本机 HTTP 调试必须使用服务 `mode: development`，并将 `admin.origin` 明确设为对应本机地址，例如 `http://127.0.0.1:7194`。不要将开发代理或演示服务用于公网。
 
@@ -73,4 +81,4 @@ npm test
 
 生成服务部署包前，必须先在 `admin/` 运行 `npm ci` 和 `npm run build`。部署清单包含后台服务模块及三个构建文件：`admin/dist/index.html`、`admin/dist/assets/admin.js`、`admin/dist/assets/admin.css`；不包含 npm 依赖、测试、演示脚本、密码文件或真实数据。页面构建目录不提交 Git，构建完成后再运行原部署打包命令。
 
-此功能不改变数据库 schema，复用现有 schema 5 与审计表。新增功能的代码、构建与本地验证不代表已推送、部署或修改线上账户。
+此功能不改变数据库 schema，复用现有 schema 5 与审计表。线上部署已单独验证；本地演示和浏览器测试仍只使用隔离虚构账户，不能替代真实授权变更的业务验收。
