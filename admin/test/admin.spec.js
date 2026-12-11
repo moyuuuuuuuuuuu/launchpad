@@ -55,3 +55,40 @@ test('real admin UI manages isolated users, device seats and grants, with login 
   await expect(page.getByRole('button', { name: '登录后台' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('administrator changes the demo password in the page and every browser must sign in again', async ({ page, browser }) => {
+  const next = 'isolated-browser-password-2026';
+  const signIn = async (target, password) => { await target.getByPlaceholder('输入管理员账号').fill('owner'); await target.getByPlaceholder('输入管理员密码').fill(password); await target.getByRole('button', { name: '登录后台' }).click(); };
+  await page.goto('/'); await signIn(page, 'launchpad-demo-2026');
+  await expect(page.getByRole('heading', { name: '运行概览', exact: true })).toBeVisible();
+  const peerContext = await browser.newContext(), peer = await peerContext.newPage();
+  try {
+    await peer.goto(page.url()); await signIn(peer, 'launchpad-demo-2026'); await expect(peer.getByRole('heading', { name: '运行概览', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '修改管理员密码', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '修改管理员密码', exact: true });
+    await dialog.getByPlaceholder('输入当前密码').fill('temporary-input');
+    await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(dialog).not.toBeVisible(); await page.getByRole('button', { name: '修改管理员密码', exact: true }).click();
+    await expect(dialog.getByPlaceholder('输入当前密码')).toHaveValue('');
+    await dialog.getByPlaceholder('输入当前密码').fill('wrong-password');
+    await dialog.getByPlaceholder('至少 12 个字符').fill(next);
+    await dialog.getByPlaceholder('再次输入新密码').fill('not-the-same-password');
+    await dialog.getByRole('button', { name: '确认修改', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('两次输入的新密码不一致');
+    await dialog.getByPlaceholder('再次输入新密码').fill(next);
+    await dialog.getByRole('button', { name: '确认修改', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('当前密码不正确');
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await dialog.getByPlaceholder('输入当前密码').fill('launchpad-demo-2026');
+    await page.screenshot({ path: '../outputs/admin-password-mobile.png', fullPage: true });
+    await dialog.getByRole('button', { name: '确认修改', exact: true }).click();
+    await expect(page.getByRole('button', { name: '登录后台', exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder('输入管理员密码')).toHaveValue('');
+    await peer.reload(); await expect(peer.getByRole('button', { name: '登录后台', exact: true })).toBeVisible();
+    await signIn(page, 'launchpad-demo-2026'); await expect(page.getByRole('alert').filter({ hasText: '管理员账号或密码错误' })).toBeVisible();
+    await signIn(page, next); await expect(page.getByRole('heading', { name: '运行概览', exact: true })).toBeVisible();
+    await page.reload(); await expect(page.getByRole('heading', { name: '运行概览', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  } finally { await peerContext.close(); }
+});

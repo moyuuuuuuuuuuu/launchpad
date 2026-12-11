@@ -5,6 +5,7 @@ import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { createLicensingService } from '../licensing-service/service.mjs';
 import { createAdminHttpServer } from '../licensing-service/admin-http.mjs';
 import { hashPassword, proofBytes } from '../licensing-service/auth-crypto.mjs';
+import { createAdminCredentialStore } from '../licensing-service/admin-credentials.mjs';
 
 // Explicit local demo: disposable data and independent keys; never loads service config.
 if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('后台演示需要 Node.js 24 或以上');
@@ -27,7 +28,9 @@ try {
       service.activate({ challengeId: proof.id, signature: sign('sha256', proofBytes(proof), { key: device.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url'), name: index ? '工作室 iPad' : '客厅 Android 平板' }, user.session.token);
     }
   }
-  app = createAdminHttpServer({ service, origin: `http://127.0.0.1:${port}`, development: true, username: 'owner', passwordHash: await hashPassword('launchpad-demo-2026') });
+  const settings = { origin: `http://127.0.0.1:${port}`, username: 'owner', passwordHash: await hashPassword('launchpad-demo-2026') };
+  const credentials = await createAdminCredentialStore({ dataDir: dir, ...settings });
+  app = createAdminHttpServer({ service, ...settings, ...credentials, development: true });
   await app.listen({ port });
   console.log(`本地演示 http://127.0.0.1:${port} · 账号 owner · 密码 launchpad-demo-2026（临时演示数据）`);
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => close().catch(() => { process.exitCode = 1; }));

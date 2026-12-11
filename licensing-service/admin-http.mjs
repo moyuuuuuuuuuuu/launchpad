@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { checkPassword, equal, randomToken, sha256 } from './auth-crypto.mjs';
+import { checkPassword, hashPassword, passwordInput, equal, randomToken, sha256 } from './auth-crypto.mjs';
 import { serviceOrigin } from './http.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -20,12 +20,12 @@ async function body(request, allowed) {
 }
 
 /** Separate listener: customer sessions and customer CORS origins never grant operator access. */
-export function createAdminHttpServer({ service, origin, username, passwordHash, development = false, now = Date.now,
+export function createAdminHttpServer({ service, origin, username, passwordHash, persistPassword, development = false, now = Date.now,
   uiDir = fileURLToPath(new URL('../admin/dist/', import.meta.url)) }) {
   const url = serviceOrigin(origin, development), secure = url.protocol === 'https:';
   if (typeof username !== 'string' || !/^[A-Za-z0-9_.@-]{1,64}$/.test(username) || !validAdminPasswordHash(passwordHash)) throw new Error('管理员用户名或密码摘要无效');
   const cookieName = secure ? '__Host-launchpad-admin' : 'launchpad-admin';
-  const sessions = new Map(); let attempts = [], hashing = 0, closing = false;
+  const sessions = new Map(); let attempts = [], passwordAttempts = [], hashing = 0, closing = false, passwordChanging = false, passwordVersion = 0;
   const cookie = token => `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${token ? 28800 : 0}${secure ? '; Secure' : ''}`;
   const server = createServer({ maxHeaderSize: 8192 }, async (request, response) => {
     response.setHeader('Cache-Control', 'no-store'); response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -49,13 +49,14 @@ export function createAdminHttpServer({ service, origin, username, passwordHash,
       for (const [key, value] of sessions) if (value.expiresAt <= at) sessions.delete(key);
       if (route === '/api/login' && request.method === 'POST') {
         attempts = attempts.filter(value => value > at - 60000);
-        if (attempts.length >= 10 || hashing >= 2) fail('登录过于频繁，请稍后重试', 429);
+        if (attempts.length >= 10 || hashing >= 2 || passwordChanging) fail('登录过于频繁，请稍后重试', 429);
         attempts.push(at);
+        const version = passwordVersion;
         hashing++; let valid;
         let input;
         try { input = await body(request, ['username', 'password']); valid = await checkPassword(input.password, passwordHash); } finally { hashing--; }
         if (closing) fail('管理服务正在关闭', 503);
-        if (!valid || !equal(input.username, username)) fail('管理员账号或密码错误', 401);
+        if (!valid || !equal(input.username, username) || version !== passwordVersion || passwordChanging) fail('管理员账号或密码错误', 401);
         if (sessions.size >= 20) sessions.delete(sessions.keys().next().value);
         const token = randomToken(), session = { csrf: randomToken(), expiresAt: at + 8 * 3600000 };
         sessions.set(sha256(token), session); response.setHeader('Set-Cookie', cookie(token));
@@ -69,6 +70,26 @@ export function createAdminHttpServer({ service, origin, username, passwordHash,
         if (request.method === 'POST' && !equal(request.headers['x-csrf-token'], session.csrf)) fail('操作校验已失效，请刷新页面', 403);
         if (request.method === 'GET' && route === '/api/session') { send(200, { username, csrf: session.csrf }); return; }
         if (request.method === 'GET' && route === '/api/overview') { send(200, service.adminOverview()); return; }
+        if (request.method === 'POST' && route === '/api/password') {
+          if (typeof persistPassword !== 'function') fail('当前环境暂不支持修改管理员密码', 503);
+          if (passwordChanging) fail('正在修改密码，请稍后重试', 409);
+          passwordAttempts = passwordAttempts.filter(value => value > at - 60000);
+          if (passwordAttempts.length >= 5 || hashing >= 2) fail('修改密码过于频繁，请稍后重试', 429);
+          passwordAttempts.push(at); passwordChanging = true; hashing++;
+          try {
+            const input = await body(request, ['currentPassword', 'newPassword', 'confirmPassword']);
+            passwordInput(input.newPassword);
+            if (!equal(input.newPassword, input.confirmPassword)) fail('两次输入的新密码不一致');
+            if (!await checkPassword(input.currentPassword, passwordHash)) fail('当前密码不正确');
+            if (equal(input.currentPassword, input.newPassword)) fail('新密码不能与当前密码相同');
+            const nextHash = await hashPassword(input.newPassword);
+            if (closing || sessions.get(key) !== session || session.expiresAt <= now()) fail('请重新登录管理后台', 401);
+            await persistPassword(nextHash);
+            passwordHash = nextHash; passwordVersion++; sessions.clear();
+            response.setHeader('Set-Cookie', cookie(''));
+            send(200, { ok: true, reauthenticate: true }); return;
+          } finally { passwordChanging = false; hashing--; }
+        }
         const routes = {
           '/api/logout': [[], () => { sessions.delete(key); response.setHeader('Set-Cookie', cookie('')); return { ok: true }; }],
           ...Object.fromEntries(['accounts', 'devices', 'grants', 'audit'].map(kind => [`/api/${kind}/search`, [['q', 'state', 'page', 'pageSize'], input => service.adminSearch(kind, input)]])),

@@ -5,13 +5,17 @@ import { createLicensingHttpServer } from './http.mjs';
 import {startOperatorServer} from './operator.mjs';
 import { loadServiceConfig } from './config.mjs';
 import { createAdminHttpServer } from './admin-http.mjs';
+import { createAdminCredentialStore } from './admin-credentials.mjs';
 
 export async function startLicensingService(filename) {
   const config = await loadServiceConfig(filename), service = await createLicensingService({...config.service,onPaymentNotificationEvent:value=>console.error(JSON.stringify(value))});
   let operator, admin, http;
   try {
     if(process.env.LAUNCHPAD_OPERATOR_ENABLED==='1')operator=await startOperatorServer({service,dataDir:config.service.dataDir});
-    if (config.admin) { admin = createAdminHttpServer({ service, ...config.admin.http }); await admin.listen(config.admin.listen); }
+    if (config.admin) {
+      const credentials = await createAdminCredentialStore({ dataDir: config.service.dataDir, ...config.admin.http });
+      admin = createAdminHttpServer({ service, ...config.admin.http, ...credentials }); await admin.listen(config.admin.listen);
+    }
     http = createLicensingHttpServer({ service, ...config.http, onError: ({ requestId, status }) => console.error(JSON.stringify({ event: 'request-failed', requestId, status })) });
     const close=http.close.bind(http);http.close=async()=>{try{await admin?.close();await operator?.close();}finally{await close();}};
     await http.listen(config.listen); return http;

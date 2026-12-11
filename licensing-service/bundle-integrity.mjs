@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 export const LICENSING_SOURCE_FILES=Object.freeze([
   'LICENSE',
-  ...['admin-http','admin-management','admin-password','auth-crypto','bundle-integrity','config','database','http','manual-subscriptions','operator','mail-delivery','operations','payment-notifications','preflight','purchase-orders','purchase-pricing','release-distribution','server','service'].map(name=>'licensing-service/'+name+'.mjs'),
+  ...['admin-credentials','admin-http','admin-management','admin-password','auth-crypto','bundle-integrity','config','database','http','manual-subscriptions','operator','mail-delivery','operations','payment-notifications','preflight','purchase-orders','purchase-pricing','release-distribution','server','service'].map(name=>'licensing-service/'+name+'.mjs'),
   'admin/dist/index.html','admin/dist/assets/admin.js','admin/dist/assets/admin.css',
   ...['config.example','release-distribution.example','releases.example'].map(name=>'licensing-service/'+name+'.json'),
   ...['data-directory-lock','device-proof','license-credentials','release-catalog','subscription-policy'].map(name=>'agent/'+name+'.mjs'),

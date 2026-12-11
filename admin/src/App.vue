@@ -21,6 +21,8 @@ const detail = ref(null), detailOpen = ref(false), detailBusy = ref(false), deta
 const action = ref(null), reason = ref(''), saving = ref(false), actionError = ref('');
 const grantOpen = ref(false), grantError = ref(''), grantLocked = ref(false);
 const grant = reactive({ email: '', plan: 'monthly', startsAt: '', countsForFallback: false, reason: '' });
+const passwordOpen = ref(false), passwordBusy = ref(false), passwordError = ref('');
+const passwordForm = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' });
 let listSequence = 0, detailSequence = 0, grantPayload;
 const date = value => value ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short', hour12: false }).format(new Date(value)) : '—';
 const access = value => ({ free: '免费版', subscription: '订阅中', trial: '试用中', fallback: '永久回退' }[value] || value);
@@ -32,15 +34,33 @@ const metrics = computed(() => [
   { name: '授权设备', value: overview.value?.devices, note: '当前占用授权席位', icon: Monitor },
   { name: '订阅覆盖账户', value: overview.value?.subscriptions, note: '含付费与手动订阅', icon: Key },
 ]);
-onUnauthorized(() => { operator.value = ''; rows.value = []; detail.value = null; detailOpen.value = false; action.value = null; grantOpen.value = false; overview.value = null; ++listSequence; ++detailSequence; });
+function resetPasswordForm() { Object.assign(passwordForm, { currentPassword: '', newPassword: '', confirmPassword: '' }); passwordError.value = ''; }
+function clearSession() { operator.value = ''; rows.value = []; detail.value = null; detailOpen.value = false; action.value = null; grantOpen.value = false; passwordOpen.value = false; resetPasswordForm(); overview.value = null; ++listSequence; ++detailSequence; }
+onUnauthorized(clearSession);
 async function signIn() {
   loginError.value = ''; loginBusy.value = true;
   try { const result = await api('login', login, { quiet: true }); operator.value = result.username; login.password = ''; await loadOverview(); if (current.value !== 'overview') await loadList(); }
   catch (error) { loginError.value = error.message; } finally { loginBusy.value = false; }
 }
 async function signOut() {
-  try { await api('logout', {}); operator.value = ''; rows.value = []; detail.value = null; overview.value = null; ++listSequence; }
+  try { await api('logout', {}); clearSession(); }
   catch (error) { ElMessage.error(error.message); }
+}
+function openPassword() { resetPasswordForm(); passwordOpen.value = true; }
+async function changePassword() {
+  if (passwordBusy.value) return;
+  passwordError.value = '';
+  if (!passwordForm.currentPassword) { passwordError.value = '请输入当前密码'; return; }
+  if (passwordForm.newPassword.length < 12 || passwordForm.newPassword.length > 128 || new TextEncoder().encode(passwordForm.newPassword).length > 512) { passwordError.value = '新密码需要 12–128 个字符'; return; }
+  if (passwordForm.newPassword !== passwordForm.confirmPassword) { passwordError.value = '两次输入的新密码不一致'; return; }
+  passwordBusy.value = true;
+  try {
+    const username = operator.value;
+    await api('password', { ...passwordForm });
+    clearSession(); login.username = username; login.password = ''; loginError.value = '';
+    ElMessage.success('密码已修改，请使用新密码重新登录');
+  } catch (error) { if (operator.value) passwordError.value = error.message; else loginError.value = error.message; }
+  finally { passwordBusy.value = false; }
 }
 async function loadOverview() {
   overviewBusy.value = true; overviewError.value = '';
@@ -116,7 +136,7 @@ onMounted(async () => { try { const session = await api('session', undefined, { 
       <div class="sidebar-footer"><span class="status-dot good"></span><div>账户与授权服务<small>Launchpad Console</small></div></div>
     </aside>
     <div class="main-column">
-      <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <b>{{ section.name }}</b></div><div class="operator"><span class="avatar">{{ operator.slice(0, 1).toUpperCase() }}</span>{{ operator }}<el-button text :icon="SwitchButton" aria-label="退出登录" @click="signOut">退出</el-button></div></header>
+      <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <b>{{ section.name }}</b></div><div class="operator"><span class="avatar">{{ operator.slice(0, 1).toUpperCase() }}</span>{{ operator }}<el-button text :icon="Key" aria-label="修改管理员密码" @click="openPassword">修改密码</el-button><el-button text :icon="SwitchButton" aria-label="退出登录" @click="signOut">退出</el-button></div></header>
       <main class="content">
         <div class="page-heading"><div><p class="eyebrow">{{ current === 'overview' ? 'WORKSPACE OVERVIEW' : 'LAUNCHPAD MANAGEMENT' }}</p><h1>{{ section.name }}</h1><p class="muted">{{ section.description }}</p></div><div class="heading-actions"><el-button :icon="Refresh" :loading="overviewBusy || loading" @click="current === 'overview' ? loadOverview() : loadList()">刷新</el-button><el-button v-if="current === 'grants'" type="primary" :icon="Plus" @click="openGrant()">授予订阅</el-button></div></div>
         <template v-if="current === 'overview'">
@@ -162,6 +182,16 @@ onMounted(async () => { try { const session = await api('session', undefined, { 
         <footer class="content-footer"><span>启动台管理后台</span><span>Launchpad · {{ new Date().getFullYear() }}</span></footer>
       </main>
     </div>
+    <el-dialog v-model="passwordOpen" title="修改管理员密码" width="min(480px, 92vw)" :close-on-click-modal="false" :close-on-press-escape="!passwordBusy" :show-close="!passwordBusy" @closed="resetPasswordForm">
+      <p class="muted grant-intro">新密码需要 12–128 个字符。修改后所有后台会话失效，请重新登录。</p>
+      <el-alert v-if="passwordError" :title="passwordError" type="error" :closable="false" show-icon />
+      <el-form id="admin-password-form" label-position="top" :disabled="passwordBusy" @submit.prevent="changePassword">
+        <el-form-item label="当前密码" required><el-input v-model="passwordForm.currentPassword" type="password" show-password autocomplete="current-password" maxlength="128" placeholder="输入当前密码" /></el-form-item>
+        <el-form-item label="新密码" required><el-input v-model="passwordForm.newPassword" type="password" show-password autocomplete="new-password" maxlength="128" placeholder="至少 12 个字符" /></el-form-item>
+        <el-form-item label="确认新密码" required><el-input v-model="passwordForm.confirmPassword" type="password" show-password autocomplete="new-password" maxlength="128" placeholder="再次输入新密码" /></el-form-item>
+      </el-form>
+      <template #footer><el-button :disabled="passwordBusy" @click="passwordOpen = false">取消</el-button><el-button type="primary" native-type="submit" form="admin-password-form" :loading="passwordBusy">确认修改</el-button></template>
+    </el-dialog>
     <el-drawer v-model="detailOpen" title="用户详情" size="min(680px, 100vw)" @closed="++detailSequence">
       <div v-loading="detailBusy" class="detail-content"><el-alert v-if="detailError" :title="detailError" type="error" :closable="false" />
         <template v-if="detail"><div class="detail-heading"><span class="avatar large">{{ detail.account.email.slice(0, 1).toUpperCase() }}</span><div><h2>{{ detail.account.email }}</h2><p class="muted">{{ detail.account.state === 'active' ? '正常账户' : '已停用' }} · {{ access(detail.account.entitlement.access) }}</p></div></div>

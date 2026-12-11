@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, readFile, chmod, stat, symlink } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -14,10 +14,11 @@ import { loadServiceConfig } from '../config.mjs';
 import { startLicensingService } from '../server.mjs';
 import { configureAdmin } from '../../deploy/licensing/configure-admin.mjs';
 import { initialiseDevelopmentProfile } from '../../deploy/licensing/init-development.mjs';
+import { createAdminCredentialStore } from '../admin-credentials.mjs';
 
 const password = 'isolated-admin-password-2026';
 const passwordHash = await hashPassword(password);
-async function fixture(run) {
+async function fixture(run, options = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'launchpad-admin-'));
   const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }), mail = [];
   const service = await createLicensingService({ dataDir: dir, privateKey: keys.privateKey, keyId: 'test',
@@ -27,7 +28,7 @@ async function fixture(run) {
   const member = await service.register({ challengeId: code.challengeId, code: mail[0].code, password });
   let clock = Date.now();
   const app = createAdminHttpServer({ service, origin: 'http://127.0.0.1:7194', development: true,
-    username: 'owner', passwordHash, now: () => clock });
+    username: 'owner', passwordHash, now: () => clock, ...options });
   const address = await app.listen(), base = `http://127.0.0.1:${address.port}`;
   let cookie = '', csrf = '';
   const request = async (route, input, overrides = {}) => {
@@ -62,6 +63,67 @@ test('admin sessions reject customer credentials, foreign origins, missing CSRF,
   await x.login(); x.advance(8 * 3600000 + 1);
   assert.equal((await x.request('/api/overview')).status, 401);
 }));
+
+test('password validation and rate limits preserve the authenticated session and never write invalid credentials', () => fixture(async x => {
+  await x.login(); const next = 'isolated-next-password-2026';
+  for (const input of [
+    { currentPassword: password, newPassword: 'short', confirmPassword: 'short' },
+    { currentPassword: password, newPassword: next, confirmPassword: 'different-password' },
+    { currentPassword: password, newPassword: password, confirmPassword: password },
+    { currentPassword: password, newPassword: next, confirmPassword: next, username: 'spoofed' },
+    { currentPassword: 'wrong-password', newPassword: next, confirmPassword: next },
+  ]) assert.equal((await x.request('/api/password', input)).status, 400);
+  assert.equal((await x.request('/api/session')).status, 200);
+  const input = { currentPassword: password, newPassword: next, confirmPassword: next };
+  assert.equal((await x.request('/api/password', input)).status, 429);
+  x.advance(60001); assert.equal((await x.request('/api/password', input)).status, 200);
+}, { persistPassword: async () => {} }));
+
+test('concurrent password changes are serialized and login cannot create a session during a pending change', async () => {
+  let entered, release; const saving = new Promise(resolve => { entered = resolve; }), gate = new Promise(resolve => { release = resolve; }); let writes = 0;
+  await fixture(async x => {
+    await x.login(); const next = 'isolated-concurrent-password';
+    const input = { currentPassword: password, newPassword: next, confirmPassword: next };
+    const pending = x.request('/api/password', input);
+    try {
+      await saving;
+      assert.equal((await x.request('/api/password', input)).status, 409);
+      assert.equal((await x.request('/api/login', { username: 'owner', password })).status, 429);
+    } finally { release(); }
+    assert.equal((await pending).status, 200); assert.equal(writes, 1);
+    assert.equal((await x.request('/api/session')).status, 401);
+    assert.equal((await x.request('/api/login', { username: 'owner', password: next })).status, 200);
+  }, { persistPassword: async () => { writes++; entered(); await gate; } });
+});
+
+test('failed password persistence keeps the old login and sessions usable and hides internal errors', () => fixture(async x => {
+  await x.login(); const next = 'isolated-failed-save-password';
+  const result = await x.request('/api/password', { currentPassword: password, newPassword: next, confirmPassword: next });
+  assert.equal(result.status, 500); assert.doesNotMatch(JSON.stringify(result.value), /PRIVATE_FAILURE|scrypt\$|isolated-/);
+  assert.equal((await x.request('/api/session')).status, 200);
+  assert.equal((await x.request('/api/login', { username: 'owner', password: next })).status, 401);
+  assert.equal((await x.request('/api/login', { username: 'owner', password })).status, 200);
+}, { persistPassword: async () => { throw Error('PRIVATE_FAILURE'); } }));
+
+test('private password overrides reject invalid files and mismatched administrator identities', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'launchpad-admin-store-'));
+  const options = { dataDir: dir, username: 'owner', origin: 'https://admin.example.test', passwordHash };
+  const filename = path.join(dir, 'admin-credentials.json');
+  try {
+    const initial = await createAdminCredentialStore(options), next = await hashPassword('isolated-stored-password');
+    assert.equal(initial.passwordHash, passwordHash); await initial.persistPassword(next);
+    assert.equal((await createAdminCredentialStore(options)).passwordHash, next);
+    if (process.platform !== 'win32') {
+      assert.equal((await stat(filename)).mode & 0o777, 0o600);
+      await chmod(filename, 0o644); await assert.rejects(createAdminCredentialStore(options)); await chmod(filename, 0o600);
+    }
+    await assert.rejects(createAdminCredentialStore({ ...options, username: 'another' }));
+    await assert.rejects(createAdminCredentialStore({ ...options, origin: 'https://other.example.test' }));
+    await writeFile(filename, '{}'); await assert.rejects(createAdminCredentialStore(options));
+    await rm(filename); await symlink(path.join(dir, 'missing.json'), filename);
+    await assert.rejects(createAdminCredentialStore(options));
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
 
 test('admin user search, grant retries, device release, revoke and account state use the real service without leaking secrets', () => fixture(async x => {
   await x.login();
@@ -103,6 +165,43 @@ async function freePort() {
   const server = createServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port; await new Promise(resolve => server.close(resolve)); return port;
 }
+test('configured administrator password changes revoke every session and survive a restart with read-only configuration', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'launchpad-admin-change-')); let app;
+  try {
+    const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }), port = await freePort(), adminPort = await freePort();
+    await writeFile(path.join(dir, 'signing.pem'), keys.privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o400 });
+    await writeFile(path.join(dir, 'pepper'), 'B'.repeat(43), { mode: 0o400 });
+    await writeFile(path.join(dir, 'admin.hash'), passwordHash, { mode: 0o400 });
+    await writeFile(path.join(dir, 'releases.json'), '[]', { mode: 0o400 });
+    const origin = `http://127.0.0.1:${adminPort}`, filename = path.join(dir, 'service.json');
+    const config = JSON.stringify({ mode: 'development', issuer: `http://127.0.0.1:${port}`, port, dataDir: './data', keyId: 'test', privateKeyFile: './signing.pem', authPepperFile: './pepper', releasesFile: './releases.json', admin: { origin, port: adminPort, username: 'moyuu', passwordHashFile: './admin.hash' } });
+    await writeFile(filename, config, { mode: 0o400 });
+    const request = async (route, input, headers = {}) => { const response = await fetch(origin + route, { method: input === undefined ? 'GET' : 'POST', headers: { Origin: origin, ...(input === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers }, body: input === undefined ? undefined : JSON.stringify(input) }); return { status: response.status, cookie: response.headers.get('set-cookie')?.split(';')[0], value: await response.json() }; };
+    app = await startLicensingService(filename);
+    const first = await request('/api/login', { username: 'moyuu', password }), second = await request('/api/login', { username: 'moyuu', password });
+    const headers = { Cookie: first.cookie, 'X-CSRF-Token': first.value.csrf }, next = 'isolated-new-admin-password-2026';
+    const input = { currentPassword: password, newPassword: next, confirmPassword: next };
+    assert.equal((await request('/api/password', input)).status, 401);
+    assert.equal((await request('/api/password', input, { ...headers, Origin: 'https://evil.example.test' })).status, 403);
+    assert.equal((await request('/api/password', input, { ...headers, 'X-CSRF-Token': '' })).status, 403);
+    assert.equal((await request('/api/password', { ...input, currentPassword: 'wrong-password' }, headers)).status, 400);
+    assert.equal((await request('/api/session', undefined, headers)).status, 200);
+    const changed = await request('/api/password', input, headers);
+    assert.equal(changed.status, 200); assert.equal(changed.value.reauthenticate, true);
+    assert.equal((await request('/api/session', undefined, headers)).status, 401);
+    assert.equal((await request('/api/session', undefined, { Cookie: second.cookie })).status, 401);
+    assert.equal((await request('/api/login', { username: 'moyuu', password })).status, 401);
+    assert.equal((await request('/api/login', { username: 'moyuu', password: next })).status, 200);
+    assert.equal(await readFile(filename, 'utf8'), config); assert.equal(await readFile(path.join(dir, 'admin.hash'), 'utf8'), passwordHash);
+    const saved = await readFile(path.join(dir, 'data/admin-credentials.json'), 'utf8');
+    assert(!saved.includes(next)); assert(!saved.includes(password));
+    assert(await checkPassword(next, JSON.parse(saved).passwordHash));
+    await app.close(); app = await startLicensingService(filename);
+    assert.equal((await request('/api/login', { username: 'moyuu', password: next })).status, 200);
+    assert.equal((await request('/api/login', { username: 'moyuu', password })).status, 401);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200);
+  } finally { await app?.close(); await rm(dir, { recursive: true, force: true }); }
+});
 test('optional admin configuration validates independent secrets, serves built assets and closes both listeners', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'launchpad-admin-config-')); let app;
   try {
