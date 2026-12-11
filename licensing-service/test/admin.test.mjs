@@ -162,20 +162,20 @@ test('password setup writes only a salted hash and refuses to overwrite an exist
 test('NAS admin setup preserves issuing identity and settings, validates the next init and never rotates an existing admin', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'launchpad-nas-admin-'));
   try {
-    const issuer = 'https://license.example.test', origin = 'https://launcher.manager.moyuu.ink';
+    const issuer = 'https://license.example.test', origin = 'https://launcher-manager.moyuu.ink', username = 'moyuu';
     await initialiseDevelopmentProfile(dir, issuer);
     const original = JSON.parse(await readFile(path.join(dir, 'service.json'))), signing = await readFile(path.join(dir, 'issuer.pem'));
-    const result = await configureAdmin({ directory: dir, origin }); assert.equal(result.created, true);
+    const result = await configureAdmin({ directory: dir, origin, username }); assert.equal(result.created, true);
     const updated = JSON.parse(await readFile(path.join(dir, 'service.json'))), bootstrap = JSON.parse(await readFile(path.join(dir, 'admin-bootstrap.json')));
-    assert.equal(updated.admin.origin, origin); assert.equal(bootstrap.username, 'owner');
+    assert.equal(updated.admin.origin, origin); assert.equal(bootstrap.username, 'moyuu');
     assert(await checkPassword(bootstrap.password, (await readFile(path.join(dir, 'admin-password.hash'), 'utf8')).trim()));
     assert(!JSON.stringify(result).includes(bootstrap.password));
     const { admin, ...retained } = updated; assert.deepEqual(retained, original);
     assert.deepEqual(await readFile(path.join(dir, 'issuer.pem')), signing);
     assert.deepEqual(JSON.parse(await readFile(path.join(dir, result.backup))), original);
     assert.equal((await initialiseDevelopmentProfile(dir, issuer)).created, false);
-    assert.equal((await configureAdmin({ directory: dir, origin })).created, false);
-    await assert.rejects(configureAdmin({ directory: dir, origin: 'https://another.example.test' }), /已有后台/);
+    assert.equal((await configureAdmin({ directory: dir, origin, username })).created, false);
+    await assert.rejects(configureAdmin({ directory: dir, origin: 'https://another.example.test', username }), /已有后台/);
     assert.deepEqual(JSON.parse(await readFile(path.join(dir, 'admin-bootstrap.json'))), bootstrap);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

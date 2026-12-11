@@ -33,7 +33,7 @@ try {
  stage="payment-route";assert.equal((await request("/v1/payments")).status,404);
  ${adminConfigured?`stage="admin-proxy";
  const adminRequest=route=>new Promise((resolve,reject)=>{
-  const req=http.get({hostname:"127.0.0.1",port:${adminPort},path:route,headers:{Host:"launcher.manager.moyuu.ink"}},response=>{let text="";response.on("data",chunk=>{text+=chunk.toString();if(text.length>16384)response.destroy(new Error("admin response too large"));});response.on("error",reject);response.on("end",()=>resolve({status:response.statusCode,text,headers:response.headers}));});
+  const req=http.get({hostname:"127.0.0.1",port:${adminPort},path:route,headers:{Host:"launcher-manager.moyuu.ink"}},response=>{let text="";response.on("data",chunk=>{text+=chunk.toString();if(text.length>16384)response.destroy(new Error("admin response too large"));});response.on("error",reject);response.on("end",()=>resolve({status:response.statusCode,text,headers:response.headers}));});
   req.setTimeout(3000,()=>req.destroy(new Error("admin probe timeout")));req.on("error",reject);
  });
  const page=await adminRequest("/");assert.equal(page.status,200);assert.match(page.text,/启动台/);assert.equal(page.headers["cache-control"],"no-store");

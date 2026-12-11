@@ -35,8 +35,8 @@ export async function configureAdmin({ directory, origin, username = 'owner' }) 
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
-    const [origin, ...extra] = process.argv.slice(2);
+    const [origin, username = 'owner', ...extra] = process.argv.slice(2);
     if (!origin || extra.length) throw new Error('请明确提供 HTTPS 后台 origin');
-    console.log(JSON.stringify(await configureAdmin({ directory: '/config', origin })));
+    console.log(JSON.stringify(await configureAdmin({ directory: '/config', origin, username })));
   } catch { console.error('后台未完成配置，原有文件已保留；请检查配置目录、权限和现有后台设置。'); process.exitCode = 1; }
 }

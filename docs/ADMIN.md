@@ -53,9 +53,9 @@ node licensing-service/admin-password.mjs --output /absolute/private/admin-passw
 
 不配置 `admin` 时，不启动后台端口。管理端口必须不同于客户接口端口，只允许监听本机。生产访问使用独立 HTTPS 域名反向代理到此端口，保留公开 `Host`，传递原始 `Origin`；页面与 `/api/` 必须同源。管理来源独立于客户接口的 `allowedOrigins`。NAS 当前 Stack 没有发布此管理端口，部署时需单独接入私有反向代理。
 
-NAS 指定入口为 `https://launcher.manager.moyuu.ink`。管理代理使用独立的 `8081 → 7194`，宿主只映射 `127.0.0.1:18097:8081`，由“群晖” Tunnel 转发到 `http://127.0.0.1:18097`。生成交接包时指定 `--email-configured true --admin-configured true`；部署后检查同时验证原 API 和后台页面、未登录管理请求 401，以及两个宿主端口的 loopback 绑定。
+NAS 指定入口为 `https://launcher-manager.moyuu.ink`。管理代理使用独立的 `8081 → 7194`，宿主只映射 `127.0.0.1:18097:8081`，由“群晖” Tunnel 转发到 `http://127.0.0.1:18097`。生成交接包时指定 `--email-configured true --admin-configured true`；部署后检查同时验证原 API 和后台页面、未登录管理请求 401，以及两个宿主端口的 loopback 绑定。
 
-首次启用可在新镜像上显式执行 `node deploy/licensing/configure-admin.mjs https://launcher.manager.moyuu.ink`，需将原配置卷读写挂载到 `/config`。它备份原配置、保留签发身份和邮件设置、生成随机初始密码及摘要，并原子更新配置。初始凭据只写入配置卷中权限 400 的 `/config/admin-bootstrap.json`，不输出密码，也不进入 Stack、部署日志或代码。重复执行保留原管理员；发现不同配置或未完成文件会停止并保留现场。此命令不会自动在普通部署中启用后台。
+首次启用可在新镜像上显式执行 `node deploy/licensing/configure-admin.mjs https://launcher-manager.moyuu.ink moyuu`，需将原配置卷读写挂载到 `/config`。它备份原配置、保留签发身份和邮件设置、生成随机初始密码及摘要，并原子更新配置。初始凭据只写入配置卷中权限 400 的 `/config/admin-bootstrap.json`，不输出密码，也不进入 Stack、部署日志或代码。重复执行保留原管理员；发现不同配置或未完成文件会停止并保留现场。此命令不会自动在普通部署中启用后台。
 
 本机 HTTP 调试必须使用服务 `mode: development`，并将 `admin.origin` 明确设为对应本机地址，例如 `http://127.0.0.1:7194`。不要将开发代理或演示服务用于公网。
 
