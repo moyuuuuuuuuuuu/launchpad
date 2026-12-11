@@ -5,6 +5,7 @@ import { serviceOrigin } from './http.mjs';
 import {releaseDistributionSettings,loadReleaseDistribution} from './release-distribution.mjs';
 import { createMailDelivery } from './mail-delivery.mjs';
 import { createPurchasePricing } from './purchase-pricing.mjs';
+import { validAdminPasswordHash } from './admin-http.mjs';
 
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 async function read(filename, secret = false, limit = 65536) {
@@ -16,7 +17,7 @@ async function read(filename, secret = false, limit = 65536) {
 export async function loadServiceConfig(filename) {
   if (!filename) throw new Error('请通过 LAUNCHPAD_LICENSE_CONFIG 指定授权服务配置文件');
   const location = path.resolve(filename), base = path.dirname(location), config = JSON.parse(await read(location));
-  const allowed = ['mode', 'issuer', 'host', 'port', 'allowedOrigins', 'trustProxy', 'dataDir', 'keyId', 'privateKeyFile', 'authPepperFile', 'releasesFile', 'mail','releaseDistribution','pricing'];
+  const allowed = ['mode', 'issuer', 'host', 'port', 'allowedOrigins', 'trustProxy', 'dataDir', 'keyId', 'privateKeyFile', 'authPepperFile', 'releasesFile', 'mail','releaseDistribution','pricing','admin'];
   if (!object(config) || Object.keys(config).some(key => !allowed.includes(key)) || !['production', 'development'].includes(config.mode)) throw new Error('授权配置字段或运行模式无效');
   const development = config.mode === 'development'; serviceOrigin(config.issuer, development);
   const resolve = name => { if (typeof config[name] !== 'string' || !config[name]) throw new Error('授权配置缺少必要文件路径'); return path.resolve(base, config[name]); };
@@ -47,6 +48,18 @@ export async function loadServiceConfig(filename) {
     deliverCode = createMailDelivery({ endpoint: mail.endpoint, token, protocol: mail.protocol });
   }
   if (config.pricing !== undefined) createPurchasePricing(config.pricing);
+  let admin;
+  if (config.admin !== undefined) {
+    const settings = config.admin;
+    if (!object(settings) || Object.keys(settings).some(key => !['origin', 'host', 'port', 'username', 'passwordHashFile'].includes(key)) ||
+      typeof settings.username !== 'string' || !/^[A-Za-z0-9_.@-]{1,64}$/.test(settings.username) || typeof settings.passwordHashFile !== 'string' || !settings.passwordHashFile) throw new Error('后台管理配置无效');
+    serviceOrigin(settings.origin, development);
+    const adminHost = settings.host ?? '127.0.0.1', adminPort = settings.port ?? 7194;
+    if (!['127.0.0.1', '::1'].includes(adminHost) || !Number.isInteger(adminPort) || adminPort < 1 || adminPort > 65535 || adminPort === port) throw new Error('后台监听地址或端口无效');
+    const passwordHash = (await read(path.resolve(base, settings.passwordHashFile), true, 1024)).trim();
+    if (!validAdminPasswordHash(passwordHash)) throw new Error('管理员密码摘要无效');
+    admin = { http: { origin: settings.origin, username: settings.username, passwordHash, development }, listen: { host: adminHost, port: adminPort } };
+  }
   return { service: { dataDir: resolve('dataDir'), keyId: config.keyId, privateKey, authPepper, issuer: config.issuer, releases, deliverCode, pricing: config.pricing },
-    http: { issuer: config.issuer, allowedOrigins: config.allowedOrigins ?? [], trustProxy: config.trustProxy ?? false, development,releaseDistribution }, listen: { host, port } };
+    http: { issuer: config.issuer, allowedOrigins: config.allowedOrigins ?? [], trustProxy: config.trustProxy ?? false, development,releaseDistribution }, listen: { host, port }, admin };
 }

@@ -55,6 +55,8 @@ Beta 3 的 Android 构建号为 15，可直接覆盖 Beta 2。Windows 使用全�
 
 ## 文档
 
+[管理后台开发与配置](docs/ADMIN.md) · Vue 3 + Element Plus，管理用户、授权设备与手动订阅。
+
 [使用与开发指南](docs/USAGE.md) · [构建与验证](BUILD-VERIFICATION.md) · [iOS 工程说明](ios/README.md) · [历史版本](https://github.com/moyuuuuuuuuuuu/launchpad/releases)
 
 连接用于可信局域网；ZeroTier 等私有网络可手动连接，高延迟会影响手势跟手性。详细使用边界与源码运行方式见使用指南。

@@ -4,12 +4,13 @@ import { createHash } from 'node:crypto';
 
 export const LICENSING_SOURCE_FILES=Object.freeze([
   'LICENSE',
-  ...['auth-crypto','bundle-integrity','config','database','http','manual-subscriptions','operator','mail-delivery','operations','payment-notifications','preflight','purchase-orders','purchase-pricing','release-distribution','server','service'].map(name=>'licensing-service/'+name+'.mjs'),
+  ...['admin-http','admin-management','admin-password','auth-crypto','bundle-integrity','config','database','http','manual-subscriptions','operator','mail-delivery','operations','payment-notifications','preflight','purchase-orders','purchase-pricing','release-distribution','server','service'].map(name=>'licensing-service/'+name+'.mjs'),
+  'admin/dist/index.html','admin/dist/assets/admin.js','admin/dist/assets/admin.css',
   ...['config.example','release-distribution.example','releases.example'].map(name=>'licensing-service/'+name+'.json'),
   ...['data-directory-lock','device-proof','license-credentials','release-catalog','subscription-policy'].map(name=>'agent/'+name+'.mjs'),
   'web/license-core.js','web/release-core.js',
   'deploy/licensing/runtime.json','deploy/licensing/service.example.json','deploy/licensing/launchpad-licensing.service','deploy/licensing/nginx.conf.example',
-  'deploy/licensing/Dockerfile','deploy/licensing/nginx-tunnel.conf','deploy/licensing/compose.staging.yaml','deploy/licensing/healthcheck.mjs','deploy/licensing/init-development.mjs',
+  'deploy/licensing/Dockerfile','deploy/licensing/nginx-tunnel.conf','deploy/licensing/compose.staging.yaml','deploy/licensing/healthcheck.mjs','deploy/licensing/init-development.mjs','deploy/licensing/configure-admin.mjs',
 ]);
 export const LICENSING_GENERATED_FILES=Object.freeze(['package.json','licensing-service/package.json','start.mjs','.dockerignore']);
 export const bundleHash=bytes=>createHash('sha256').update(bytes).digest('hex');

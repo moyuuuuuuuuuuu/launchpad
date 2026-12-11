@@ -4,16 +4,18 @@ import { createLicensingService } from './service.mjs';
 import { createLicensingHttpServer } from './http.mjs';
 import {startOperatorServer} from './operator.mjs';
 import { loadServiceConfig } from './config.mjs';
+import { createAdminHttpServer } from './admin-http.mjs';
 
 export async function startLicensingService(filename) {
   const config = await loadServiceConfig(filename), service = await createLicensingService({...config.service,onPaymentNotificationEvent:value=>console.error(JSON.stringify(value))});
-  let operator;
+  let operator, admin, http;
   try {
     if(process.env.LAUNCHPAD_OPERATOR_ENABLED==='1')operator=await startOperatorServer({service,dataDir:config.service.dataDir});
-    const http = createLicensingHttpServer({ service, ...config.http, onError: ({ requestId, status }) => console.error(JSON.stringify({ event: 'request-failed', requestId, status })) });
-    const close=http.close.bind(http);http.close=async()=>{try{await operator?.close();}finally{await close();}};
+    if (config.admin) { admin = createAdminHttpServer({ service, ...config.admin.http }); await admin.listen(config.admin.listen); }
+    http = createLicensingHttpServer({ service, ...config.http, onError: ({ requestId, status }) => console.error(JSON.stringify({ event: 'request-failed', requestId, status })) });
+    const close=http.close.bind(http);http.close=async()=>{try{await admin?.close();await operator?.close();}finally{await close();}};
     await http.listen(config.listen); return http;
-  } catch (error) { await operator?.close();await service.close(); throw error; }
+  } catch (error) { await admin?.close();await operator?.close();if (http) await http.close();else await service.close(); throw error; }
 }
 export async function runLicensingService(filename=process.env.LAUNCHPAD_LICENSE_CONFIG) {
   if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('授权服务需要 Node.js 24 或以上版本');

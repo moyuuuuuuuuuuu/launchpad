@@ -12,7 +12,7 @@ export async function initialiseDevelopmentProfile(directory,issuer) {
   const info=await lstat(directory);if(!info.isDirectory()||info.isSymbolicLink()||process.platform!=='win32'&&(info.mode&0o077))throw new Error('Development config directory must be private');
   const files=['issuer.pem','auth-pepper','releases.json','service.json'],existing=await readdir(directory);
   if(existing.length){
-    if(files.some(file=>!existing.includes(file))||existing.some(file=>!files.includes(file)&&file!=='mail-token'&&file!=='prelaunch-issuer.pem'&&!/^service\.before-(?:mail|pro)-[a-f0-9]{8}\.json$/.test(file)))throw new Error('Incomplete existing profile preserved');
+    if(files.some(file=>!existing.includes(file))||existing.some(file=>!files.includes(file)&&!['mail-token','prelaunch-issuer.pem','admin-password.hash','admin-bootstrap.json'].includes(file)&&!/^service\.before-(?:mail|pro|admin)-[a-f0-9]{8}\.json$/.test(file)))throw new Error('Incomplete existing profile preserved');
     for(const file of existing){const entry=await lstat(path.join(directory,file));if(!entry.isFile()||entry.isSymbolicLink()||process.platform!=='win32'&&(entry.mode&0o077))throw new Error('Existing profile permissions invalid');}
     const config=JSON.parse(await readFile(path.join(directory,'service.json'),'utf8'));
     const prelaunch=/^launchpad-prelaunch-[0-9]{8}$/.test(config.keyId)&&config.privateKeyFile==='./prelaunch-issuer.pem';

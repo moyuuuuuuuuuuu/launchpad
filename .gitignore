@@ -7,6 +7,9 @@ node_modules/
 *.jks
 android/build/
 desktop/dist/
+admin/dist/
+admin/test-results/
+admin/playwright-report/
 
 # Generated native binary and local Apple build state
 agent/native/mac-control

@@ -7,6 +7,7 @@ import { signLicense } from '../agent/license-credentials.mjs';
 import { createPurchaseOrders } from './purchase-orders.mjs';
 import { createPurchasePricing } from './purchase-pricing.mjs';
 import { createPaymentNotifications } from './payment-notifications.mjs';
+import { createAdminManagement } from './admin-management.mjs';
 
 const DAY = 86400000, SESSION_TTL = 7 * DAY, ID = /^[A-Za-z0-9_-]{1,128}$/;
 class ServiceError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
@@ -288,6 +289,7 @@ export async function createLicensingService({ dataDir, privateKey, keyId, authP
       return issue(get('SELECT * FROM devices WHERE id=?', id), at);
     }); },
     // Trusted operator APIs only. Payment adapters use the immutable purchase-order methods below.
+    ...createAdminManagement({ tx, get, all, run, fail, audit, accountView, api: () => api }),
     ...createManualSubscriptions({tx,get,all,run,fail,audit,bump,accountView}),
     ...createPurchaseOrders({tx,get,all,run,fail,recordPayment,entitlement,audit,releases,purchasePricing}),
     ...createPaymentNotifications({tx,get,all,run,fail,audit,payments:()=>api}),

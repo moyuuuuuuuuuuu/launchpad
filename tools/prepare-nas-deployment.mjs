@@ -7,15 +7,17 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {packageLicensingService} from './package-licensing-service.mjs';
 
-export function nasProbeSource(port=8080,{emailConfigured=false}={}){
+export function nasProbeSource(port=8080,{emailConfigured=false,adminConfigured=false,adminPort=8081}={}){
  if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid local probe port');
  if(typeof emailConfigured!=='boolean')throw new Error('Expected email state must be boolean');
+ if(typeof adminConfigured!=='boolean')throw new Error('Expected admin state must be boolean');
+ if(!Number.isInteger(adminPort)||adminPort<1||adminPort>65535)throw new Error('Invalid admin probe port');
  return `import assert from "node:assert/strict";
 import http from "node:http";
 let stage="port-binding";
 try {
  const bindings=JSON.parse(process.env.LAUNCHPAD_PROBE_BINDINGS);
- assert.deepEqual(bindings,{"8080/tcp":[{HostIp:"127.0.0.1",HostPort:"18096"}]});
+ assert.deepEqual(bindings,${JSON.stringify({'8080/tcp':[{HostIp:'127.0.0.1',HostPort:'18096'}],...(adminConfigured?{'8081/tcp':[{HostIp:'127.0.0.1',HostPort:'18097'}]}:{})})});
  const request=(route,extra={})=>new Promise((resolve,reject)=>{
   const req=http.get({hostname:"127.0.0.1",port:${port},path:route,headers:{Host:"launchpad-api.moyuu.ink",...extra}},response=>{let size=0,text="";response.on("data",chunk=>{size+=chunk.length;if(size>16384){response.destroy();reject(new Error("probe response too large"));}else text+=chunk.toString();});response.on("error",reject);response.on("end",()=>resolve({status:response.statusCode,ok:response.statusCode>=200&&response.statusCode<300,json:async()=>JSON.parse(text)}));});
   req.setTimeout(2000,()=>req.destroy(new Error("probe timeout")));req.on("error",reject);
@@ -29,14 +31,22 @@ try {
  stage="account-export-auth";assert.equal((await request("/v1/account/export")).status,401);
  stage="origin";assert.equal((await request("/v1/metadata",{Origin:"https://blocked.example.test"})).status,403);
  stage="payment-route";assert.equal((await request("/v1/payments")).status,404);
+ ${adminConfigured?`stage="admin-proxy";
+ const adminRequest=route=>new Promise((resolve,reject)=>{
+  const req=http.get({hostname:"127.0.0.1",port:${adminPort},path:route,headers:{Host:"launcher.manager.moyuu.ink"}},response=>{let text="";response.on("data",chunk=>{text+=chunk.toString();if(text.length>16384)response.destroy(new Error("admin response too large"));});response.on("error",reject);response.on("end",()=>resolve({status:response.statusCode,text,headers:response.headers}));});
+  req.setTimeout(3000,()=>req.destroy(new Error("admin probe timeout")));req.on("error",reject);
+ });
+ const page=await adminRequest("/");assert.equal(page.status,200);assert.match(page.text,/启动台/);assert.equal(page.headers["cache-control"],"no-store");
+ assert.equal((await adminRequest("/api/session")).status,401);assert.equal((await adminRequest("/api/overview")).status,401);`:''}
  console.log(JSON.stringify({ok:true,proxy:true,hostBinding:"127.0.0.1:18096",issuer:metadata.issuer,seatLimit:metadata.seatLimit,trialDays:metadata.trialDays,emailConfigured:metadata.emailConfigured,paymentsEnabled:metadata.paymentsEnabled,accountExportSupported:metadata.accountExportSupported}));
 }catch{console.error("Staging probe failed: "+stage);process.exitCode=1;}
 `;
 }
 
 /** Private Komodo staging handoff; contains source code, never production secrets or user databases. */
-export async function prepareNasDeployment(output,{registryMirror,preloadedImages,imageOrigin,emailConfigured=false}={}){
+export async function prepareNasDeployment(output,{registryMirror,preloadedImages,imageOrigin,emailConfigured=false,adminConfigured=false}={}){
  if(typeof emailConfigured!=='boolean')throw new Error('Expected email state must be boolean');
+ if(typeof adminConfigured!=='boolean')throw new Error('Expected admin state must be boolean');
  if(registryMirror!==undefined&&(typeof registryMirror!=='string'||!/^([a-z0-9]+(?:[.-][a-z0-9]+)+)(?::[0-9]{1,5})?(?:\/[a-z0-9][a-z0-9._-]*)*$/.test(registryMirror)))throw new Error('Registry prefix must have a hostname and optional namespace, without credentials');
  await mkdir(output,{mode:0o700});const bundle=path.join(output,'bundle'),report=await packageLicensingService({output:bundle});
  const runtime=JSON.parse(await readFile(path.join(bundle,'deploy/licensing/runtime.json'),'utf8'));
@@ -77,8 +87,9 @@ if timeout --signal=TERM --kill-after=10s 600s docker build --progress=plain --p
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --entrypoint node ${image} --input-type=module -e 'import {verifyLicensingBundle} from "./licensing-service/bundle-integrity.mjs";console.log(JSON.stringify(await verifyLicensingBundle("/app")));'
 printf '%s\\n' 'Verified staging images built; payments remain disabled.'
 `;
- const compose=(await readFile(path.join(bundle,'deploy/licensing/compose.staging.yaml'),'utf8')).replaceAll('${LAUNCHPAD_IMAGE:?Set the verified local service image}',image).replaceAll('${LAUNCHPAD_EDGE_IMAGE:?Set the verified local edge image}',edge).replaceAll('${LAUNCHPAD_ISSUER:?Set the intended HTTPS issuer}','https://launchpad-api.moyuu.ink');
- const probe=nasProbeSource(8080,{emailConfigured});
+ let compose=(await readFile(path.join(bundle,'deploy/licensing/compose.staging.yaml'),'utf8')).replaceAll('${LAUNCHPAD_IMAGE:?Set the verified local service image}',image).replaceAll('${LAUNCHPAD_EDGE_IMAGE:?Set the verified local edge image}',edge).replaceAll('${LAUNCHPAD_ISSUER:?Set the intended HTTPS issuer}','https://launchpad-api.moyuu.ink');
+ if(adminConfigured)compose=compose.replace('- "127.0.0.1:18096:8080"','- "127.0.0.1:18096:8080"\n      - "127.0.0.1:18097:8081"');
+ const probe=nasProbeSource(8080,{emailConfigured,adminConfigured});
  const checks=`set -eu
 container=$(docker ps -q --filter label=com.docker.compose.project=launchpad-licensing-staging --filter label=com.docker.compose.service=licensing)
 case "$container" in ""|*[!a-f0-9]*) printf '%s\\n' 'Expected one staging service container'; exit 1;; esac
@@ -123,6 +134,6 @@ ${checks}
  return {...report,image,edge,bases,archiveSha256:digest};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1])).href){
- try{const [output,...args]=process.argv.slice(2),options={},names={'--registry-mirror':'registryMirror','--preloaded-images':'preloadedImages','--image-origin':'imageOrigin','--email-configured':'emailConfigured'};if(args.length%2)throw 0;for(let i=0;i<args.length;i+=2){const name=names[args[i]];if(!name||Object.hasOwn(options,name)||!args[i+1])throw 0;if(name==='emailConfigured'){if(!['true','false'].includes(args[i+1]))throw 0;options[name]=args[i+1]==='true';}else options[name]=args[i+1];}if(options.registryMirror&&options.preloadedImages)throw 0;const location=output?path.resolve(output):path.join(await mkdtemp(path.join(tmpdir(),'launchpad-nas-kit-')),'kit');const report=await prepareNasDeployment(location,options);console.log(JSON.stringify({output:location,...report}));}
+ try{const [output,...args]=process.argv.slice(2),options={},names={'--registry-mirror':'registryMirror','--preloaded-images':'preloadedImages','--image-origin':'imageOrigin','--email-configured':'emailConfigured','--admin-configured':'adminConfigured'};if(args.length%2)throw 0;for(let i=0;i<args.length;i+=2){const name=names[args[i]];if(!name||Object.hasOwn(options,name)||!args[i+1])throw 0;if(name==='emailConfigured'||name==='adminConfigured'){if(!['true','false'].includes(args[i+1]))throw 0;options[name]=args[i+1]==='true';}else options[name]=args[i+1];}if(options.registryMirror&&options.preloadedImages)throw 0;const location=output?path.resolve(output):path.join(await mkdtemp(path.join(tmpdir(),'launchpad-nas-kit-')),'kit');const report=await prepareNasDeployment(location,options);console.log(JSON.stringify({output:location,...report}));}
  catch{console.error('NAS staging handoff was not prepared; existing artifacts preserved.');process.exitCode=1;}
 }

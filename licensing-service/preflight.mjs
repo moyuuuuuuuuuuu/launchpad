@@ -42,6 +42,7 @@ export async function inspectServiceDeployment(filename,{requireProduction=false
     const base=path.dirname(path.resolve(filename));
     const external=[path.resolve(filename),config.service.dataDir,...['privateKeyFile','authPepperFile','releasesFile'].map(name=>path.resolve(base,raw[name]))];
     if(raw.mail?.tokenFile)external.push(path.resolve(base,raw.mail.tokenFile));
+    if(raw.admin?.passwordHashFile)external.push(path.resolve(base,raw.admin.passwordHashFile));
     if(raw.releaseDistribution?.catalogFile)external.push(path.resolve(base,raw.releaseDistribution.catalogFile));
     if(external.some(value=>within(path.resolve(bundleRoot),value)))issue('MUTABLE_BUNDLE','配置、密钥、版本目录和数据应放在部署包外');
   }
