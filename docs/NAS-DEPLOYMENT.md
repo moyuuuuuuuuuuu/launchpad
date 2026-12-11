@@ -21,7 +21,7 @@ node tools/package-licensing-service.mjs --output /absolute/new/bundle
 node tools/prepare-nas-deployment.mjs /absolute/new/nas-kit
 ```
 
-两个目标均须不存在，不覆盖已有包。当前打包器按明确名单生成 47 个文件（含后台服务与已构建页面），以及逐文件 SHA-256 清单；打包前须先在 `admin/` 执行 `npm ci` 和 `npm run build`。包内有独立包元数据、启动入口和 Docker 构建排除规则。配置、密钥、数据库、配对、测试和其他未审阅文件不进入镜像。启动前核对文件集合、内容和配置；完整性校验不能替代可信传输或发行签名。
+两个目标均须不存在，不覆盖已有包。当前打包器按明确名单生成 48 个文件（含后台服务、凭据持久化模块与已构建页面），以及逐文件 SHA-256 清单；打包前须先在 `admin/` 执行 `npm ci` 和 `npm run build`。包内有独立包元数据、启动入口和 Docker 构建排除规则。配置、密钥、数据库、配对、测试和其他未审阅文件不进入镜像。启动前核对文件集合、内容和配置；完整性校验不能替代可信传输或发行签名。
 
 `prepare-nas-deployment.mjs` 生成预发布用 Compose、代码归档、构建脚本、部署后检查和本机交接页面。交接页只含此次代码，不含密钥；如通过本机 HTTP 提供，只监听 loopback，完成传输后关闭。构建脚本先核对归档 SHA-256，然后在 NAS 本地构建两个带清单标识的镜像，并在无网络、只读容器里再次验证部署文件。不推送镜像注册表，也不要求提交或推送当前工作树。
 
@@ -142,3 +142,11 @@ HTTP 探测发现原设置会直接返回接口，因此新增一条专用 [HTTP
 - 新增“群晖”Tunnel 第 23 条路由：`launcher-manager.moyuu.ink` → `http://127.0.0.1:18097`，Cloudflare 自动创建 CNAME 指向既有 Tunnel `846f343c-3510-4609-88ec-eac024e5dd32`。原 22 条路由保留。宿主仅增加 loopback `18097 → 8081 → 7194`，原 API 的 `18096 → 8080 → 7193` 保留；不用路由器开放端口。使用单级子域名匹配已有 Universal SSL，无需新增付费证书。
 - 新增独立 [Launchpad Manager HTTPS 规则](https://dash.cloudflare.com/8ef55721821be36a8e59eca14245b38d/moyuu.ink/rules/redirect-rules/740687121dbc4b8997d1bb0f9d23117b)：仅匹配 `http://launcher-manager.moyuu.ink/*`，308 到相同 HTTPS 主机，保留路径、查询和请求方法。规则免费额度为 2/10，原 API 专用规则未修改。
 - 公网正常 TLS 校验通过：HTML 200、JS/CSS 与部署包 SHA-256 相同、`no-store` 与 HSTS、未登录会话和概览 401、未知 Origin 403；HTTP GET／POST 实测 308 并保留路径和查询。原 API 健康、邮件启用、付款关闭、账户导出和鉴权保持。没有发起邮件或支付；此后台不把预发布签发服务改成可售生产服务。
+
+## 2026-12-11 页面修改管理员密码
+
+- 北京时间 11:58:27 启动的 Komodo 部署四阶段通过，耗时 40.5 秒。功能提交 `e3d1b55`，整合后源码 `c1452f3`；部署清单 SHA-256 为 `ad3dc0563d938c471714d0a7d5e86b5f3119b8024efab143102a5793c1e07820`，共 48 文件。服务镜像 `launchpad-licensing-staging:ad3dc0563d938c47`，代理为同标签加 `-edge`，继续使用已验证的同一官方运行时缓存。
+- 部署前停止本 Stack 完成 `/data/pre-admin-password-ad3dc056.sqlite` 一致性备份，再恢复原容器继续更新。沿用现有配置与数据卷，不更改当前管理员密码、签发密钥、邮件、Tunnel 或付款设置；数据库仍为 schema 5。
+- [部署归档](https://github.com/moyuuuuuuuuuuu/launchpad/blob/b9cbd28d46aacd9ff6c26a795171e9acfcd043eb/deploy/licensing/bundles/admin-password-page-20261211.tar.gz)使用固定提交，经已有 GitHub 加速域名下载，归档 SHA-256 为 `23ee42c4f3f42db7cb8934ec4fe95e082b15a797eb894f914540903ba8f1c633`。下载、无网络构建及完整文件清单验证均通过。
+- 登录后右上角“修改密码”要求当前密码和两次新密码。成功写入私有 `/data/admin-credentials.json` 后，立即撤销全部后台会话，不需要服务重启。配置卷保持只读；新的摘要文件须另行安全备份，SQLite 单库快照不包含它。恢复和回退必须同时核对当前管理员摘要，避免重新启用过期初始凭据。详见 [后台说明](ADMIN.md#在页面修改密码)。
+- 隔离 Linux 服务与打包回归 129 项、Edge 浏览器两条完整流程均通过，覆盖真实页面改密、其他浏览器退出、旧密码拒绝、新密码登录、服务重启后持久化、写入失败和并发／限流边界。线上用当前凭据成功登录，确认新表单可见后取消并退出，没有通过再次更改真实密码来验收功能。
