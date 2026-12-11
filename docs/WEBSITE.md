@@ -30,3 +30,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory site
 - 如更换仓库、账号或域名，同时修改 canonical、Open Graph、`robots.txt` 与 `sitemap.xml`。
 
 版本更新说明统一在标签对应的 GitHub Release 维护。README、官网和使用指南链接到 Release；不再新增仓库根目录的 `RELEASE-*.md`、`UPDATE-*.md` 或独立更新日志。历史标签保持不动，安装包校验和与构建核验报告作为版本附件提供。
+
+## 功能介绍核对（2026-12-11）
+
+官网功能说明以实际下载的 `v0.4.6-beta.3` 标签与 Release 为基准，并对照当前客户端实现。补齐运行中应用、网络开机与确认关机、媒体控制、个性化与屏保，以及电脑直传和前台平板中转的区别；说明场景切换与快捷流程执行、手动剪贴板、正常退出应用、Windows 登录前服务和硬件支持边界。开发版截图继续单独标注日期，平台下载范围保持 Android / macOS Apple 芯片 / Windows x64；公开页面继续隐藏商业方案。
