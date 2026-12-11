@@ -1,7 +1,7 @@
-import { lstat, mkdir, mkdtemp, readFile, writeFile, rename, rm, rmdir, chmod } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, writeFile, rename, rm, rmdir, chmod, cp, copyFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { realpathSync } from 'node:fs';
+import { realpathSync, constants } from 'node:fs';
 import { LICENSING_SOURCE_FILES, LICENSING_GENERATED_FILES, bundleHash, verifyLicensingBundle } from '../licensing-service/bundle-integrity.mjs';
 
 const repository=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -29,7 +29,15 @@ export async function packageLicensingService({sourceRoot=repository,output}) {
     files.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
     await writeFile(path.join(stage,'bundle-manifest.json'),JSON.stringify({schema:1,product:'launchpad-licensing-service',version:sourcePackage.version,files},null,2)+'\n',{flag:'wx',mode:0o644});
     const report=await verifyLicensingBundle(stage);
-    await mkdir(target,{mode:0o755});reserved=true;await chmod(stage,0o755);await rename(stage,target);reserved=false;
+    await mkdir(target,{mode:0o755});reserved=true;await chmod(stage,0o755);
+    if(process.platform==='win32'){
+      // Windows cannot rename a directory over the empty directory we reserved.
+      // Retain exclusive creation and publish the integrity manifest last.
+      for(const name of await readdir(stage))if(name!=='bundle-manifest.json')await cp(path.join(stage,name),path.join(target,name),{recursive:true,errorOnExist:true,force:false});
+      await copyFile(path.join(stage,'bundle-manifest.json'),path.join(target,'bundle-manifest.json'),constants.COPYFILE_EXCL);
+      await verifyLicensingBundle(target);
+    }else await rename(stage,target);
+    reserved=false;
     return report;
   }finally{
     if(reserved)await rmdir(target).catch(error=>{if(!['ENOENT','ENOTEMPTY'].includes(error.code))throw error;});

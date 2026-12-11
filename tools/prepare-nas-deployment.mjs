@@ -72,7 +72,7 @@ export async function prepareNasDeployment(output,{registryMirror,preloadedImage
   }
   preload+="printf '%s\\n' 'Official offline images verified and loaded.'\n";
  }
- const archive=spawnSync('/usr/bin/tar',['-czf','-','-C',bundle,'.'],{env:{...process.env,COPYFILE_DISABLE:'1'},maxBuffer:8*1024*1024});if(archive.status!==0)throw new Error('Could not archive verified source');
+ const archive=spawnSync(process.platform==='win32'?'tar.exe':'/usr/bin/tar',['-czf','-','-C',bundle,'.'],{env:{...process.env,COPYFILE_DISABLE:'1'},maxBuffer:8*1024*1024});if(archive.status!==0)throw new Error('Could not archive verified source');
  const digest=createHash('sha256').update(archive.stdout).digest('hex'),suffix=report.manifestSha256.slice(0,16),image='launchpad-licensing-staging:'+suffix,edge=image+'-edge';
  const shell=`set -eu
 umask 077
