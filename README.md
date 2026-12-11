@@ -4,9 +4,9 @@
 
 [官网与下载](https://moyuuuuuuuuuuu.github.io/launchpad/) · [下载 0.4.6 Beta](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.3) · [更新说明](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.3) · [使用指南](docs/USAGE.md)
 
-![启动台深色首页：应用卡片、系统操作、媒体与音量控制](docs/images/home-dark.jpg)
+![启动台深色首页：应用卡片、系统操作、媒体与音量控制](docs/images/home-dark-20261211.jpg)
 
-*较早 Beta 的界面截图，使用演示数据；新版布局和部分名称已有调整。*
+*2026 年 12 月 11 日当前开发版的真实界面，使用演示数据；已发布 Beta 的布局与部分名称可能略有不同。*
 
 ## 可以做什么
 
@@ -36,20 +36,20 @@ Beta 3 的 Android 构建号为 15，可直接覆盖 Beta 2。Windows 使用全�
 
 ## 界面预览
 
-**场景编排** · 把应用与系统操作按顺序组合。
+**快捷流程编排** · 把应用与系统操作按顺序组合。
 
-![场景编辑：应用启动、音量设置与执行顺序](docs/images/scene-editor.jpg)
+![场景编辑：应用启动、音量设置与执行顺序](docs/images/scene-editor-20261211.jpg)
 
 <details>
 <summary>查看浅色主题与外观设置</summary>
 
 **浅色首页**
 
-![启动台浅色首页](docs/images/home-light.jpg)
+![启动台浅色首页](docs/images/home-light-20261211.jpg)
 
 **背景与外观** · 动效、卡片材质、主题和遮罩。
 
-![背景与外观设置抽屉](docs/images/appearance.jpg)
+![背景与外观设置抽屉](docs/images/appearance-20261211.jpg)
 
 </details>
 

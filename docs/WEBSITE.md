@@ -24,6 +24,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory site
 
 - 发布新版应用后，修改 `site/index.html` 中的版本标签、更新说明链接与三平台下载地址；使用对应 Release 的真实附件 URL，预发布版本不要使用 `/releases/latest`。
 - 系统要求、签名说明、Beta 边界与该版本保持一致。
+- 当前四张预览图于 2026-12-11 从开发版客户端（源码 `5ad0b47`）的隔离演示模式截取：首页深浅主题与外观为 1440 × 800，快捷流程编辑为 1440 × 857。图片使用日期文件名，更新时同时替换页面、预加载、Open Graph 与 README 引用，避免旧缓存；下载仍指向已发布的 Beta 3。
 - 如需更新截图，将 `docs/images/` 的截图同步到 `site/assets/`；如图片尺寸或名称变化，一并更新 HTML 的 `width` / `height` 与 `site/app.js` 的说明。
 - 图标来自项目已使用的 Lucide，许可证位于 `site/assets/LUCIDE-LICENSE.txt`。
 - 如更换仓库、账号或域名，同时修改 canonical、Open Graph、`robots.txt` 与 `sitemap.xml`。
