@@ -1,3 +1,5 @@
+throw new Error('旧单管理员 SQLite 演示入口已停用；请在 management/ 运行 npx tsx tests/serve.ts，使用隔离 MySQL 预览 http://127.0.0.1:36128');
+// Historical demo below is retained only as a reference and is never started.
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';

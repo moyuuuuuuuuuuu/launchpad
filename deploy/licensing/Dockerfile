@@ -4,6 +4,7 @@ FROM ${NODE_IMAGE} AS service
 WORKDIR /app
 COPY . /app
 RUN node --input-type=module -e "import {verifyLicensingBundle} from './licensing-service/bundle-integrity.mjs'; await verifyLicensingBundle('/app');" \
+    && npm ci --prefix licensing-service --omit=dev --ignore-scripts --no-audit --no-fund \
     && mkdir /config /data \
     && chown node:node /config /data \
     && chmod 0700 /config /data

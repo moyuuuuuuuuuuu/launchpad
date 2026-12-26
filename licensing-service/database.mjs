@@ -1,107 +1,104 @@
-import { DatabaseSync } from 'node:sqlite';
-import { mkdir, open, chmod } from 'node:fs/promises';
-import path from 'node:path';
-import { lockDataDirectory } from '../agent/data-directory-lock.mjs';
+import mysql from 'mysql2/promise';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+import { MYSQL_SCHEMA } from './mysql-schema.mjs';
 
-export async function openLicensingDatabase(dataDir, now = Date.now) {
-  await mkdir(dataDir, { recursive: true, mode: 0o700 });
-  const lock = await lockDataDirectory(dataDir), filename = path.join(dataDir, 'licensing.sqlite'); let db;
+export function mysqlSettings(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || !['host', 'database', 'user', 'password'].every(key => typeof input[key] === 'string' && input[key]) ||
+    !Number.isInteger(input.port ?? 3306) || (input.port ?? 3306) < 1 || (input.port ?? 3306) > 65535 ||
+    Object.keys(input).some(key => !['host', 'port', 'database', 'user', 'password', 'ssl', 'tablePrefix'].includes(key))) throw new Error('必须配置独立的 MySQL 数据库；不再使用 SQLite');
+  const tablePrefix = input.tablePrefix ?? 'licensing_';
+  if (!/^[a-z][a-z0-9_]{0,23}_$/.test(tablePrefix)) throw new Error('MySQL 表前缀无效');
+  return { ...input, port: input.port ?? 3306, tablePrefix };
+}
+
+export function databaseFromEnv(env = process.env) {
+  return mysqlSettings({ host: env.DB_HOST, port: Number(env.DB_PORT ?? 3306), database: env.DB_NAME, user: env.DB_USER, password: env.DB_PASSWORD });
+}
+
+/** InnoDB row locking preserves ledger serialization across service processes. */
+export async function openLicensingDatabase(input, now = Date.now, { migrate = true } = {}) {
+  const { tablePrefix, ...config } = mysqlSettings(input);
+  const pool = mysql.createPool({ ...config, connectionLimit: 8, charset: 'utf8mb4_bin', supportBigNumbers: true,
+    bigNumberStrings: false, multipleStatements: false, timezone: 'Z', connectTimeout: 10000 });
+  const context = new AsyncLocalStorage(), sqlName = sql => sql.replace(/\blicensing_/g, tablePrefix);
+  let closed = false, closing = false, closePromise;
+  const active = new Set();
+  async function query(sql, args = [], prepared = true) {
+    if (closed || closing && !context.getStore()?.active) throw new Error('授权数据库已关闭');
+    const state = context.getStore();
+    if (state && !state.active) throw new Error('授权事务已结束');
+    return (state?.connection ?? pool)[prepared ? 'execute' : 'query'](sqlName(sql), args);
+  }
+  const db = {
+    prepare(sql) { return {
+      async get(...args) { return (await query(sql, args))[0][0]; },
+      async all(...args) { return (await query(sql, args))[0]; },
+      async run(...args) { const [result] = await query(sql, args); return { changes: result.affectedRows, lastInsertRowid: result.insertId }; },
+    }; },
+    async exec(sql) { await query(sql, [], false); },
+  };
   try {
-    const file = await open(filename, 'a', 0o600); await file.close(); await chmod(filename, 0o600);
-    db = new DatabaseSync(filename, { enableForeignKeyConstraints: true, enableDoubleQuotedStringLiterals: false, allowExtension: false });
-    db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;');
-    const version = db.prepare('PRAGMA user_version').get().user_version;
-    if (version > 5) throw new Error('授权数据库版本高于当前服务，原数据已保留，请使用匹配版本');
-    if (version === 0) db.exec(`BEGIN IMMEDIATE;
-      CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
-      INSERT INTO meta VALUES ('clock','0');
-      CREATE TABLE accounts(id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, recovery_hash TEXT NOT NULL,
-        state TEXT NOT NULL CHECK(state IN ('active','disabled')), created_at INTEGER NOT NULL, trial_start INTEGER, trial_end INTEGER) STRICT;
-      CREATE TABLE sessions(hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL) STRICT;
-      CREATE INDEX sessions_account ON sessions(account_id);
-      CREATE TABLE verification(id TEXT PRIMARY KEY, email TEXT NOT NULL, purpose TEXT NOT NULL CHECK(purpose IN ('register','recover')), digest TEXT NOT NULL,
-        expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, used_at INTEGER, delivered INTEGER NOT NULL DEFAULT 0) STRICT;
-      CREATE TABLE rates(scope TEXT PRIMARY KEY, window_at INTEGER NOT NULL, hits INTEGER NOT NULL) STRICT;
-      CREATE TABLE devices(id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), public_key TEXT NOT NULL, name TEXT NOT NULL,
-        state TEXT NOT NULL CHECK(state IN ('active','released')), revision INTEGER NOT NULL CHECK(revision>0), reason TEXT NOT NULL, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL) STRICT;
-      CREATE INDEX devices_account ON devices(account_id,state);
-      CREATE TABLE trial_devices(device_id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), started_at INTEGER NOT NULL) STRICT;
-      CREATE TABLE device_challenges(id TEXT PRIMARY KEY, device_id TEXT NOT NULL, public_key TEXT NOT NULL, account_id TEXT,
-        action TEXT NOT NULL CHECK(action IN ('activate','trial','refresh')), payload TEXT NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER, attempts INTEGER NOT NULL DEFAULT 0) STRICT;
-      CREATE TABLE periods(id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), provider TEXT NOT NULL, external_id TEXT NOT NULL,
-        plan TEXT NOT NULL CHECK(plan IN ('monthly','annual')), status TEXT NOT NULL CHECK(status IN ('paid','refunded')), starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, paid_at TEXT NOT NULL,
-        anchor_day INTEGER NOT NULL, amount_fen INTEGER NOT NULL CHECK(amount_fen>0), currency TEXT NOT NULL CHECK(currency='CNY'), UNIQUE(provider,external_id)) STRICT;
-      CREATE INDEX periods_account ON periods(account_id);
-      CREATE TABLE refunds(provider TEXT NOT NULL, external_id TEXT NOT NULL, amount_fen INTEGER NOT NULL CHECK(amount_fen>0), currency TEXT NOT NULL CHECK(currency='CNY'), refunded_at TEXT NOT NULL,
-        PRIMARY KEY(provider,external_id)) STRICT;
-      CREATE TABLE billing_events(provider TEXT NOT NULL, event_id TEXT NOT NULL, type TEXT NOT NULL CHECK(type IN ('paid','refunded')), fingerprint TEXT NOT NULL,
-        account_id TEXT, at INTEGER NOT NULL, PRIMARY KEY(provider,event_id)) STRICT;
-      CREATE TABLE audit(id TEXT PRIMARY KEY, account_id TEXT, action TEXT NOT NULL, target TEXT, at INTEGER NOT NULL) STRICT;
-      PRAGMA user_version=1; COMMIT;`);
-    if(version<2)db.exec(`BEGIN IMMEDIATE;
-      CREATE TABLE device_revocations(device_id TEXT NOT NULL,account_id TEXT NOT NULL REFERENCES accounts(id),revision INTEGER NOT NULL,credential TEXT NOT NULL,created_at INTEGER NOT NULL,
-        PRIMARY KEY(device_id,account_id)) STRICT;
-      PRAGMA user_version=2; COMMIT;`);
-    if(version<3)db.exec(`BEGIN IMMEDIATE;
-      CREATE TABLE purchase_orders(
-        id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), provider TEXT NOT NULL,
-        merchant_order_id TEXT NOT NULL, request_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
-        plan TEXT NOT NULL CHECK(plan IN ('monthly','annual')), price_id TEXT NOT NULL,
-        amount_fen INTEGER NOT NULL CHECK(amount_fen>0), currency TEXT NOT NULL CHECK(currency='CNY'),
-        state TEXT NOT NULL CHECK(state IN ('pending','paid','closed')), created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
-        ledger_tag TEXT NOT NULL, renew_at TEXT, anchor_day INTEGER,
-        transaction_id TEXT, period_id TEXT REFERENCES periods(id), closed_event_id TEXT, closed_at TEXT,
-        UNIQUE(provider,merchant_order_id), UNIQUE(account_id,request_id), UNIQUE(provider,transaction_id), UNIQUE(provider,closed_event_id)
-      ) STRICT;
-      CREATE UNIQUE INDEX purchase_orders_pending ON purchase_orders(account_id) WHERE state='pending';
-      PRAGMA user_version=3; COMMIT;`);
-    if(version<4)db.exec(`BEGIN IMMEDIATE;
-      CREATE TABLE payment_notifications(
-        id TEXT PRIMARY KEY, provider TEXT NOT NULL, event_id TEXT NOT NULL, type TEXT NOT NULL CHECK(type IN ('paid','refunded')),
-        merchant_order_id TEXT NOT NULL, transaction_id TEXT NOT NULL, payload TEXT NOT NULL, fingerprint TEXT NOT NULL,
-        state TEXT NOT NULL CHECK(state IN ('pending','applied','review')), received_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-        attempts INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL, reason TEXT, order_id TEXT REFERENCES purchase_orders(id),
-        UNIQUE(provider,event_id)
-      ) STRICT;
-      CREATE INDEX payment_notifications_ready ON payment_notifications(state,retry_at,received_at,id);
-      CREATE INDEX payment_notifications_order ON payment_notifications(provider,merchant_order_id,type,state);
-      PRAGMA user_version=4; COMMIT;`);
-    if(version<5)db.exec(`BEGIN IMMEDIATE;
-      CREATE TABLE manual_subscriptions(id TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),request_id TEXT NOT NULL UNIQUE,fingerprint TEXT NOT NULL,
-        plan TEXT NOT NULL CHECK(plan IN ('monthly','annual')),state TEXT NOT NULL CHECK(state IN ('active','revoked')),starts_at TEXT NOT NULL,ends_at TEXT NOT NULL,
-        anchor_day INTEGER NOT NULL,counts_for_fallback INTEGER NOT NULL CHECK(counts_for_fallback IN (0,1)),operator TEXT NOT NULL,reason TEXT NOT NULL,created_at INTEGER NOT NULL,
-        revoked_at INTEGER,revoked_by TEXT,revoke_reason TEXT) STRICT;
-      CREATE INDEX manual_subscriptions_account ON manual_subscriptions(account_id,state,starts_at);
-      PRAGMA user_version=5; COMMIT;`);
-    for (const suffix of ['-wal', '-shm']) await chmod(filename + suffix, 0o600).catch(error => { if (error.code !== 'ENOENT') throw error; });
-    let closed = false, transactionDepth = 0, transactionTime, savepoint = 0, transactionBroken = false;
-    return { db, filename,
-      transaction(operation) {
-        if (closed) throw new Error('授权服务已关闭');
-        if(transactionDepth){
-          const name='licensing_'+(++savepoint);db.exec('SAVEPOINT '+name);transactionDepth++;
-          try{
-            const result=operation(transactionTime);
-            if(result&&typeof result.then==='function')throw new Error('授权数据库事务不能包含异步操作');
-            db.exec('RELEASE '+name);return result;
-          }catch(error){try{db.exec('ROLLBACK TO '+name);db.exec('RELEASE '+name);}catch{transactionBroken=true;}throw error;}
-          finally{transactionDepth--;}
+    if (migrate) {
+      const connection = await pool.getConnection(), lock = 'lp-schema-' + createHash('sha256').update(config.database + ':' + tablePrefix).digest('hex').slice(0, 40);
+      try {
+        if ((await connection.query('SELECT GET_LOCK(?,30) acquired', [lock]))[0][0].acquired !== 1) throw new Error('MySQL 业务迁移锁获取失败');
+        await connection.query(sqlName('CREATE TABLE IF NOT EXISTS licensing_schema_migrations(version INT PRIMARY KEY, checksum VARCHAR(64) NOT NULL) ENGINE=InnoDB'));
+        const checksum = createHash('sha256').update(MYSQL_SCHEMA.join('\n')).digest('hex');
+        const [versions] = await connection.query(sqlName('SELECT * FROM licensing_schema_migrations ORDER BY version'));
+        if (versions.some(row => row.version !== 1 || row.checksum !== checksum)) throw new Error('MySQL 业务数据库版本或迁移校验不匹配');
+        if (!versions.length) {
+          // DDL implicitly commits; idempotent statements allow an interrupted migration to resume.
+          for (const sql of MYSQL_SCHEMA) await connection.query(sqlName(sql));
+          await connection.query(sqlName("INSERT IGNORE INTO licensing_meta(meta_key,value) VALUES('clock','0')"));
+          await connection.query(sqlName('INSERT INTO licensing_schema_migrations VALUES(1,?)'), [checksum]);
         }
-        db.exec('BEGIN IMMEDIATE');
-        transactionDepth=1;transactionBroken=false;
+      } finally { await connection.query('SELECT RELEASE_LOCK(?)', [lock]).catch(() => connection.destroy()); connection.release(); }
+    } else await pool.query('SELECT 1');
+  } catch (error) { await pool.end(); throw error; }
+
+  async function nested(state, operation) {
+    const name = 'licensing_sp_' + (++state.savepoint);
+    await db.exec('SAVEPOINT ' + name);
+    try { const result = await operation(state.at); await db.exec('RELEASE SAVEPOINT ' + name); return result; }
+    catch (error) {
+      try { await db.exec('ROLLBACK TO SAVEPOINT ' + name); await db.exec('RELEASE SAVEPOINT ' + name); }
+      catch { state.broken = true; }
+      throw error;
+    }
+  }
+  async function outer(operation, readOnly = false) {
+    const connection = await pool.getConnection();
+    const state = { connection, active: true, broken: false, savepoint: 0, at: null };
+    try {
+      if (readOnly) await connection.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+      else await connection.beginTransaction();
+      return await context.run(state, async () => {
         try {
           const raw = now(); if (!Number.isSafeInteger(raw) || raw < 0) throw new Error('授权服务时钟无效');
-          const at = Math.max(raw, Number(db.prepare("SELECT value FROM meta WHERE key='clock'").get().value));
-          transactionTime=at;
-          db.prepare("UPDATE meta SET value=? WHERE key='clock'").run(String(at));
-          const result = operation(at);
-          if (result && typeof result.then === 'function') throw new Error('授权数据库事务不能包含异步操作');
-          if(transactionBroken)throw new Error('授权事务未能确认回滚，不能提交');
-          db.exec('COMMIT'); return result;
-        } catch (error) { try { db.exec('ROLLBACK'); } catch {} throw error; }
-        finally{transactionDepth=0;transactionTime=undefined;}
-      },
-      async close() { if (closed) return; closed = true; try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } finally { db.close(); await lock.release(); } },
-    };
-  } catch (error) { try { db?.close(); } finally { await lock.release(); } throw error; }
+          const clock = await db.prepare("SELECT value FROM licensing_meta WHERE meta_key='clock'" + (readOnly ? '' : ' FOR UPDATE')).get();
+          if (!clock || !/^\d+$/.test(clock.value) || !Number.isSafeInteger(Number(clock.value))) throw new Error('授权数据库时钟无效');
+          state.at = Math.max(raw, Number(clock.value));
+          if (!readOnly) await db.prepare("UPDATE licensing_meta SET value=? WHERE meta_key='clock'").run(String(state.at));
+          const result = await operation(state.at);
+          if (state.broken) throw new Error('授权事务未能确认回滚，不能提交');
+          await connection.commit(); return result;
+        } catch (error) { await connection.rollback().catch(() => connection.destroy()); throw error; }
+        finally { state.active = false; }
+      });
+    } finally { connection.release(); }
+  }
+  return { db, config: { ...config, tablePrefix },
+    snapshot(operation) {
+      if (closing || closed || context.getStore()) return Promise.reject(new Error('无法开启只读快照'));
+      const task = outer(operation, true); active.add(task); task.then(() => active.delete(task), () => active.delete(task)); return task;
+    },
+    transaction(operation) {
+      const state = context.getStore();
+      if (state?.active) return nested(state, operation);
+      if (closing || closed || state) return Promise.reject(new Error('授权数据库已关闭或事务已结束'));
+      const task = outer(operation); active.add(task); task.then(() => active.delete(task), () => active.delete(task)); return task;
+    },
+    close() { return closePromise ??= (async () => { closing = true; await Promise.allSettled([...active]); closed = true; await pool.end(); })(); },
+  };
 }

@@ -1,5 +1,7 @@
 # 支付订单与授权入账
 
+当前存储为项目共用 MySQL，部署与恢复以 [MySQL 迁移说明](MYSQL-MIGRATION.md) 为准。下文带旧版本/旧数量的验收结果属于历史记录，本版分批验证见 [服务记录](LICENSING-SERVICE.md#8-已验证与下一步) 和 [联合验收](ADMIN-FOUNDATION-VERIFICATION.md)。
+
 更新：2026-12-06。已接入中心授权服务的内部订单层与服务端价格策略，代码已部署到 NAS 预发布；生产支付渠道、渠道验签 / 查单 / 关单、真实购买界面与自动扣费均未接通。`paymentsEnabled` 继续为 `false`，客户 HTTP 没有下单、标记付款或关单接口。本轮没有配置正式付费时间、选择商户渠道、确定月费、发出付款请求或产生真实订单。
 
 ## 固定订单与报价
@@ -44,7 +46,7 @@
 
 ## 一致性、重复通知和退款
 
-匹配原订单后，付款账期、事件去重、设备授权修订与订单状态在同一个 SQLite 事务中提交。中途写失败会全部回滚，不能出现“订单显示成功但授权未入账”或“授权已发放但订单仍可再支付”的半完成结果。
+匹配原订单后，付款账期、事件去重、设备授权修订与订单状态在同一个 MySQL InnoDB 事务中提交。中途写失败会全部回滚，不能出现“订单显示成功但授权未入账”或“授权已发放但订单仍可再支付”的半完成结果。
 
 同一回调重复、换事件编号重发同一交易都不会多加账期。已经付款的订单不能换成另一笔交易，也不能按未付款关单。已确认关闭后再收到相矛盾的成功记录、金额不符或账本变化时，调用方必须继续查单 / 对账；不能将冲突包装成付款成功或丢弃后直接应答成功。
 
@@ -54,14 +56,17 @@
 
 ## 数据库与备份
 
-SQLite schema 3 引入 `purchase_orders` 和一账户一未完成订单的唯一索引，当前 schema 4 另追加通知收件箱。schema 1 / 2 / 3 向前迁移时保留原有账户、账期、设备和撤销记录，不重建配对或身份。更高未知 schema 仍停止启动并保留文件。
+当前订单保存在项目共用 MySQL 的 `licensing_purchase_orders`，一账户一待处理订单通过生成列及唯一约束保证。业务 MySQL 迁移版本为 1；旧 SQLite schema 1～5 的导入见 [迁移说明](MYSQL-MIGRATION.md)，原账期、撤销、订单和通知记录会保留，未知版本和非空目标会拒绝处理。
 
-上线升级前应先停服务备份。备份工具现在在取得独占目录锁后只读打开源数据库，保留旧 schema 再复制，不再在“升级前备份”时先迁移源库。备份仍校验完整性、外键与关键表，只发布到新文件；恢复只写入新目录。恢复后启动新版服务才迁移。旧二进制不应直接打开当前 schema 4，需保留升级前备份和匹配的服务版本。
+正式备份需覆盖业务与后台共用的整个 MySQL 库。业务核查还可使用 JSON 一致性快照；在已配置正确 `DB_*` 的受控环境中执行：
 
 ```sh
-node licensing-service/operations.mjs backup /private/license-data /private/backups/before-schema-4.sqlite
-node licensing-service/operations.mjs restore /private/backups/before-schema-4.sqlite /private/restored-license-data
+node licensing-service/operations.mjs backup /private/backups/business.json
+# 仅对明确配置的空业务目标恢复
+node licensing-service/operations.mjs restore /private/backups/business.json
 ```
+
+业务 JSON 不含后台表或密钥，不能代替整库备份。恢复不会覆盖已有业务表数据；不能用旧 SQLite 恢复 MySQL 切换后已发生的支付、退款或授权修订。旧环境切换前应先停服务，使用匹配旧版本的工具备份原 SQLite。
 
 签发私钥、认证密钥、邮件与未来商户密钥需要另行安全保管；数据库备份不代替密钥备份。
 
@@ -69,11 +74,11 @@ node licensing-service/operations.mjs restore /private/backups/before-schema-4.s
 
 ```sh
 # 使用 Node 24；所有订单、报价、签发根和账户均为隔离测试数据。
-node --test licensing-service/test/*.test.mjs
-node --test licensing-service/test/end-to-end.test.mjs tests/integration/account-client.mjs
+node --test --test-concurrency=1 licensing-service/test/*.test.mjs
+node --test --test-concurrency=1 licensing-service/test/end-to-end.test.mjs tests/integration/account-client.mjs
 ```
 
-专项覆盖订单不可改写、同请求重试、重复事件、跨账户交易复用、金额 / 币种错误、等待查单、已确认关单、延迟通知、月底 / 闰年、12 期月付与回退、预付不提前推进、断订、退款先到、账本变化、事务中途失败、重启与备份恢复、schema 2 迁移。原有注册 / 设备 / 签发回归与客户 HTTP 禁止内部支付方法的检查仍运行。
+专项覆盖订单不可改写、同请求重试、重复事件、跨账户交易复用、金额 / 币种错误、等待查单、已确认关单、延迟通知、月底 / 闰年、12 期月付与回退、预付不提前推进、断订、退款先到、账本变化、事务中途失败、重启与备份恢复，旧 SQLite 一次性导入另有专项。原有注册 / 设备 / 签发回归与客户 HTTP 禁止内部支付方法的检查仍运行。
 
 本轮 17 项订单专项、中心授权服务全量 55 项均通过。更新后的订单到签发 / 电脑授权、退款 / 撤销链及原生账户适配联调 7 项通过；其中支付来源仍为隔离可信回执替身，电脑使用临时数据与模拟 OS，没有实际扣款或系统操作。升级前备份检查确认旧 schema 源文件字节未变，恢复后再迁移；`git diff --check` 通过。
 

@@ -1,12 +1,14 @@
 # 支付通知接收、恢复与对账
 
+当前存储为项目共用 MySQL，部署与恢复以 [MySQL 迁移说明](MYSQL-MIGRATION.md) 为准。下文带旧版本/旧数量的验收结果属于历史记录，本版分批验证见 [服务记录](LICENSING-SERVICE.md#8-已验证与下一步) 和 [联合验收](ADMIN-FOUNDATION-VERIFICATION.md)。
+
 更新：2026-12-05。已实现中心服务内的通知收件箱、自动处理、人工核对状态与只读核查命令。生产渠道尚未选定或接通，客户 HTTP 不开放通知注入、重试或对账管理，`paymentsEnabled` 保持 `false`。没有真实付款、退款或生产通知接入。
 
 ## 先保留回执，再更新权益
 
 渠道适配器必须先验证真实通知签名、解密、商户 / 应用身份并规范化时间，再调用 `acceptVerifiedPaymentNotification`。此方法只接收有限的已验证交易事实，不接收账户、账期、签发结果、邮箱、密码、令牌或任意原始正文。
 
-收到有效事实后，先在 SQLite 中提交不可改写的回执，才返回 `accepted:true, durable:true`。这表示服务已保存通知，不表示已经付款入账或已经解锁 Pro。存储失败时不能向渠道应答接收成功。重复事件返回原记录；相同渠道事件编号携带不同事实会被拒绝，原记录保留。
+收到有效事实后，先在 MySQL InnoDB 事务中提交不可改写的回执，才返回 `accepted:true, durable:true`。这表示服务已保存通知，不表示已经付款入账或已经解锁 Pro。存储失败时不能向渠道应答接收成功。重复事件返回原记录；相同渠道事件编号携带不同事实会被拒绝，原记录保留。
 
 处理状态分开表示：
 
@@ -42,12 +44,12 @@
 
 ## 核查命令
 
-无需签发私钥，可在服务运行时只读核查；使用 Node 24：
+无需签发私钥，可在服务运行时只读核查；使用 Node 24，并从受限环境提供本项目正确的 `DB_*`（或在授权服务容器内执行）：
 
 ```sh
-node licensing-service/operations.mjs notifications /private/license-data
-node licensing-service/operations.mjs notifications /private/license-data --state pending --limit 20
-node licensing-service/operations.mjs notifications /private/license-data --state review --limit 20 --after notice_0123456789abcdef0123456789abcdef
+node licensing-service/operations.mjs notifications
+node licensing-service/operations.mjs notifications --state pending --limit 20
+node licensing-service/operations.mjs notifications --state review --limit 20 --after notice_0123456789abcdef0123456789abcdef
 ```
 
 默认查看 `review`，也支持 `pending`、`applied`、`all`。输出有三类状态总数、通知内部编号、类型、处理次数、重试时间和原因码；不输出账户、邮箱、商户单号、交易号、金额、通知正文或密钥。`nextAfterId` 可用于下一页，最后一页可能需要再查一次确认空结果。它不触发处理、不修改记录，也不迁移数据库；旧版数据库须用匹配工具核查。
@@ -58,14 +60,14 @@ node licensing-service/operations.mjs notifications /private/license-data --stat
 
 ## 数据库、备份与范围
 
-schema 4 在原有账户、设备、撤销、账期和订单上追加 `payment_notifications` 表与索引，兼容 schema 1 / 2 / 3 的向前迁移。备份校验支持这些已知版本；备份仍先只读复制原版本，恢复到新目录后启动匹配服务才迁移。未知更高版本停止处理并保留文件。
+当前收件箱保存在项目共用 MySQL 的 `licensing_payment_notifications`。旧 SQLite schema 4 引入的通知会随一次性导入保留；MySQL 业务迁移版本为 1，不能与旧版本号混用。正式备份覆盖整个共用 MySQL 库，业务 JSON 快照可用于隔离恢复核查，但不含后台表或密钥；只允许恢复到空业务表。迁移与恢复流程见 [MySQL 迁移说明](MYSQL-MIGRATION.md)。
 
-回执只保存规范化的必要交易事实，不保存渠道私钥或账户密码。沿用私有目录、数据库 / WAL 权限和备份保护。运营主体、合法保留期限、生产备份和密钥托管仍须在上线前确定。本轮没有接触真实用户数据库或真实配对。
+回执只保存规范化的必要交易事实，不保存渠道私钥或账户密码。MySQL 连接凭据与备份使用独立访问控制。运营主体、合法保留期限、生产备份和密钥托管仍须在上线前确定。本轮没有接触真实用户数据库或真实配对。
 
 ## 验证
 
 ```sh
-node --test licensing-service/test/*.test.mjs tests/integration/account-client.mjs tests/integration/pro-entitlements.mjs
+node --test --test-concurrency=1 licensing-service/test/*.test.mjs tests/integration/account-client.mjs tests/integration/pro-entitlements.mjs
 ```
 
 验证覆盖重复 / 冲突事件、重启接续、真实子进程接收后 `SIGKILL` 再恢复、提交中途故障、回滚失败、退款优先、部分退款核对、跨账户交易保护、全额退款待处理时阻止新验证期 / 激活、解绑保留、坏记录隔离、数据库迁移、备份恢复、运行中的只读 CLI、空闲不写库与日志脱敏。签发到电脑控制端的隔离联调通过回执队列发放和退款，替身操作系统未执行真实系统动作。

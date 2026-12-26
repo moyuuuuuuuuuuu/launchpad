@@ -6,20 +6,31 @@ import {startOperatorServer} from './operator.mjs';
 import { loadServiceConfig } from './config.mjs';
 import { createAdminHttpServer } from './admin-http.mjs';
 import { createAdminCredentialStore } from './admin-credentials.mjs';
+import { createManagementBridge } from './management-bridge.mjs';
+import { readFile, stat } from 'node:fs/promises';
+import { createExceptionReporter } from './exception-reporting.mjs';
 
 export async function startLicensingService(filename) {
   const config = await loadServiceConfig(filename), service = await createLicensingService({...config.service,onPaymentNotificationEvent:value=>console.error(JSON.stringify(value))});
-  let operator, admin, http;
+  let operator, admin, bridge, http, exceptions;
   try {
+    exceptions = createExceptionReporter();
     if(process.env.LAUNCHPAD_OPERATOR_ENABLED==='1')operator=await startOperatorServer({service,dataDir:config.service.dataDir});
-    if (config.admin) {
+    if (process.env.LAUNCHPAD_MANAGEMENT_TOKEN_FILE) {
+      const tokenFile = process.env.LAUNCHPAD_MANAGEMENT_TOKEN_FILE, info = await stat(tokenFile);
+      if (!info.isFile() || info.size > 1024 || process.platform !== 'win32' && (info.mode & 0o077)) throw new Error('管理通道凭据文件权限无效');
+      const token = (await readFile(tokenFile, 'utf8')).trim();
+      const port = Number(process.env.LAUNCHPAD_MANAGEMENT_PORT ?? 7195);
+      if (!Number.isInteger(port) || port < 1 || port > 65535 || port === config.listen.port || port === config.admin?.listen.port) throw new Error('管理通道端口无效');
+      bridge = createManagementBridge({ service, token }); await bridge.listen({ port });
+    } else if (config.admin) {
       const credentials = await createAdminCredentialStore({ dataDir: config.service.dataDir, ...config.admin.http });
       admin = createAdminHttpServer({ service, ...config.admin.http, ...credentials }); await admin.listen(config.admin.listen);
     }
-    http = createLicensingHttpServer({ service, ...config.http, onError: ({ requestId, status }) => console.error(JSON.stringify({ event: 'request-failed', requestId, status })) });
-    const close=http.close.bind(http);http.close=async()=>{try{await admin?.close();await operator?.close();}finally{await close();}};
+    http = createLicensingHttpServer({ service, ...config.http, onError: ({ requestId, status }) => { console.error(JSON.stringify({ event: 'request-failed', requestId, status })); exceptions.report({ requestId, status }); } });
+    const close=http.close.bind(http);http.close=async()=>{try{await bridge?.close();await admin?.close();await operator?.close();}finally{await close();await exceptions.close();}};
     await http.listen(config.listen); return http;
-  } catch (error) { await admin?.close();await operator?.close();if (http) await http.close();else await service.close(); throw error; }
+  } catch (error) { await bridge?.close();await admin?.close();await operator?.close();if (http) await http.close();else await service.close(); await exceptions?.close(); throw error; }
 }
 export async function runLicensingService(filename=process.env.LAUNCHPAD_LICENSE_CONFIG) {
   if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('授权服务需要 Node.js 24 或以上版本');

@@ -12,7 +12,7 @@ export async function configureAdmin({ directory, origin, username = 'owner' }) 
   serviceOrigin(origin);
   if (!/^[A-Za-z0-9_.@-]{1,64}$/.test(username)) throw new Error('管理员账号无效');
   const filename = path.join(directory, 'service.json'), bytes = await readFile(filename), raw = JSON.parse(bytes);
-  await loadServiceConfig(filename);
+  await loadServiceConfig(filename, {requireDatabase:false});
   if (raw.admin) {
     if (raw.admin.origin !== origin || raw.admin.username !== username || raw.admin.port !== 7194 || raw.admin.host !== '127.0.0.1' || raw.admin.passwordHashFile !== './admin-password.hash') throw new Error('已有后台配置不同，已保留，请先核对');
     return { configured: true, created: false, origin, username };
@@ -29,7 +29,7 @@ export async function configureAdmin({ directory, origin, username = 'owner' }) 
   await writeFile(path.join(directory, files[1]), JSON.stringify({ origin, username, password, createdAt: new Date().toISOString() }, null, 2) + '\n', { flag: 'wx', mode: 0o400 });
   raw.admin = { origin, host: '127.0.0.1', port: 7194, username, passwordHashFile: './admin-password.hash' };
   await writeFile(temporary, JSON.stringify(raw, null, 2) + '\n', { flag: 'wx', mode: 0o400 });
-  await loadServiceConfig(temporary);
+  await loadServiceConfig(temporary, {requireDatabase:false});
   await rename(temporary, filename);
   return { configured: true, created: true, origin, username, backup, credentialFile: '/config/admin-bootstrap.json' };
 }

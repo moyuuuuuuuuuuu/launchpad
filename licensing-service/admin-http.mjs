@@ -69,7 +69,7 @@ export function createAdminHttpServer({ service, origin, username, passwordHash,
         if (!session) fail('请登录管理后台', 401);
         if (request.method === 'POST' && !equal(request.headers['x-csrf-token'], session.csrf)) fail('操作校验已失效，请刷新页面', 403);
         if (request.method === 'GET' && route === '/api/session') { send(200, { username, csrf: session.csrf }); return; }
-        if (request.method === 'GET' && route === '/api/overview') { send(200, service.adminOverview()); return; }
+        if (request.method === 'GET' && route === '/api/overview') { send(200, await service.adminOverview()); return; }
         if (request.method === 'POST' && route === '/api/password') {
           if (typeof persistPassword !== 'function') fail('当前环境暂不支持修改管理员密码', 503);
           if (passwordChanging) fail('正在修改密码，请稍后重试', 409);

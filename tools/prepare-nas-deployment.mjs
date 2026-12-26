@@ -45,6 +45,8 @@ try {
 
 /** Private Komodo staging handoff; contains source code, never production secrets or user databases. */
 export async function prepareNasDeployment(output,{registryMirror,preloadedImages,imageOrigin,archiveUrl,emailConfigured=false,adminConfigured=false}={}){
+ const runtimePolicy=JSON.parse(await readFile(new URL('../deploy/licensing/runtime.json',import.meta.url),'utf8'));
+ if(runtimePolicy.databaseEngine==='mysql')throw new Error('旧 NAS 工具仅支持 SQLite 恢复流程；MySQL 请使用 compose.management.yaml 和匹配的停机导入、JSON 快照流程，禁止生成旧恢复脚本');
  if(typeof emailConfigured!=='boolean')throw new Error('Expected email state must be boolean');
  if(typeof adminConfigured!=='boolean')throw new Error('Expected admin state must be boolean');
  if(archiveUrl!==undefined){

@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 
 export const LICENSING_SOURCE_FILES=Object.freeze([
   'LICENSE',
-  ...['admin-credentials','admin-http','admin-management','admin-password','auth-crypto','bundle-integrity','config','database','http','manual-subscriptions','operator','mail-delivery','operations','payment-notifications','preflight','purchase-orders','purchase-pricing','release-distribution','server','service'].map(name=>'licensing-service/'+name+'.mjs'),
+  ...['admin-credentials','admin-http','admin-management','admin-password','admin-statistics','auth-crypto','business-settings','bundle-integrity','config','database','exception-reporting','export-admin','http','import-sqlite','manual-subscriptions','management-bridge','mysql-schema','operator','mail-delivery','operations','payment-notifications','preflight','purchase-orders','purchase-pricing','release-distribution','server','service'].map(name=>'licensing-service/'+name+'.mjs'),
+  'licensing-service/package-lock.json',
   'admin/dist/index.html','admin/dist/assets/admin.js','admin/dist/assets/admin.css',
   ...['config.example','release-distribution.example','releases.example'].map(name=>'licensing-service/'+name+'.json'),
   ...['data-directory-lock','device-proof','license-credentials','release-catalog','subscription-policy'].map(name=>'agent/'+name+'.mjs'),
@@ -16,7 +17,7 @@ export const LICENSING_GENERATED_FILES=Object.freeze(['package.json','licensing-
 export const bundleHash=bytes=>createHash('sha256').update(bytes).digest('hex');
 export async function bundleFiles(root) {
   const result=[];
-  async function visit(relative){const info=await lstat(path.join(root,relative));if(info.isSymbolicLink())throw new Error('部署包不能包含软链接');if(info.isDirectory()){for(const name of await readdir(path.join(root,relative)))await visit(path.join(relative,name));}else if(info.isFile())result.push(relative.split(path.sep).join('/'));else throw new Error('部署包文件类型无效');}
+  async function visit(relative){const info=await lstat(path.join(root,relative));if(info.isSymbolicLink())throw new Error('部署包不能包含软链接');if(info.isDirectory()){if(relative.split(path.sep).join('/')==='licensing-service/node_modules')return;for(const name of await readdir(path.join(root,relative)))await visit(path.join(relative,name));}else if(info.isFile())result.push(relative.split(path.sep).join('/'));else throw new Error('部署包文件类型无效');}
   await visit('');return result.sort();
 }
 /** Detects incomplete/changed bundles. Authenticity still requires a trusted delivery source. */

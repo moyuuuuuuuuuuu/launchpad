@@ -1,0 +1,3 @@
+<template><div class="page-panel empty-page"><ElEmpty :description="route.meta.forbidden ? '你没有访问这个页面的权限' : '这个页面不存在，或尚未添加到当前项目'"><ElButton @click="router.push(auth.home)">返回首页</ElButton><ElButton v-if="route.meta.forbidden" text @click="router.push('/profile')">个人中心</ElButton></ElEmpty></div></template>
+<script setup lang="ts">import { useRoute, useRouter } from 'vue-router'; import { useAuth } from '@/store/auth'; const auth = useAuth(); const route = useRoute(); const router = useRouter();</script>
+<style scoped>.empty-page{min-height:450px;display:flex;align-items:center;justify-content:center}</style>

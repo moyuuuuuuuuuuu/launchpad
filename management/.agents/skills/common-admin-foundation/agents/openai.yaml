@@ -1,0 +1,4 @@
+interface:
+  display_name: "通用后台项目底座"
+  short_description: "复用 SaiAdmin 与 Node.js 底座，接入项目基础表、百度 BOS 和邮件网关"
+  default_prompt: "使用 $common-admin-foundation 为当前项目复用通用后台，生成基础数据库迁移并按项目身份接入百度 BOS 上传和邮件网关。"

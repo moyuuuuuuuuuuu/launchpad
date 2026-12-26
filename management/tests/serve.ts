@@ -1,0 +1,13 @@
+import { testConfig } from './helpers.js';
+import { createDb, migrate } from '../apps/server/src/db.js';
+import { initialize } from '../apps/server/src/foundation.js';
+import { createApp } from '../apps/server/src/app.js';
+import { licensingFixture } from './licensing-fixture.mjs';
+const fixture = await licensingFixture();
+const config = { ...testConfig(), ...fixture.config, PORT: 36128, HOST: '127.0.0.1' };
+const db = createDb(config); await migrate(db); await initialize(db, config);
+const app = await createApp(db, config, { logger: false });
+await app.listen({ host: config.HOST, port: config.PORT });
+console.log('隔离验收服务已启动：http://127.0.0.1:36128');
+const stop = async () => { await app.close(); await db.end(); await fixture.close(); process.exit(0); };
+process.once('SIGTERM', stop); process.once('SIGINT', stop);

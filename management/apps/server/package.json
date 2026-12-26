@@ -1,0 +1,22 @@
+{
+  "name": "@admin-starter/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "check": "tsc --noEmit",
+    "build": "tsc",
+    "start": "node --env-file-if-exists=../../.env dist/index.js"
+  },
+  "dependencies": {
+    "@baiducloud/sdk": "1.0.7",
+    "@fastify/cookie": "^11.0.0",
+    "@fastify/multipart": "10.1.10",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/static": "11.0.0",
+    "fastify": "5.12.10",
+    "mysql2": "^3.15.0",
+    "zod": "^4.1.0"
+  }
+}

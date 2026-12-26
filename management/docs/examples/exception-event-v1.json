@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "event_id": "123e4567-e89b-42d3-a456-426614174000",
+  "occurred_at": "2026-12-26T08:00:00Z",
+  "release": "v1.0.0",
+  "source": "server",
+  "category": "third_party",
+  "severity": "error",
+  "runtime": "php-8.3",
+  "error": {
+    "code": "dependency.payment_timeout",
+    "type": "DependencyTimeout",
+    "message": "支付服务调用超时，订单处理未完成",
+    "frames": [{ "module": "src/services/PaymentService.php", "function": "confirmPayment", "line": 120 }]
+  },
+  "request": { "request_id": "req-example-001", "method": "POST", "route": "/orders/:id/confirm", "status_code": 502 },
+  "context": { "operation": "confirm_payment", "dependency": "payment", "retry_count": 2 }
+}

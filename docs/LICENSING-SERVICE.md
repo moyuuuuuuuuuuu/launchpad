@@ -1,28 +1,30 @@
 # 中心授权服务：实现、部署与恢复
 
-- 更新日期：2026-12-06
+- 当前代码使用 MySQL，与新管理后台共用本项目、同一环境的一个数据库；业务表为 `licensing_*`，后台表为 `admin_*`。切换与导入见 [MySQL 迁移说明](MYSQL-MIGRATION.md)。
+- 本次已完成本地实现和隔离测试，没有部署 NAS、迁移真实数据、提交或推送。旧 NAS 的 SQLite、邮件与公网检查属于 [历史部署记录](NAS-DEPLOYMENT.md)，本轮未重新核查其在线状态。
 - 对应规则：[产品与收费方案](PRODUCT-AND-PRICING.md)、[开发与上线清单](DEVELOPMENT-ROADMAP.md)。
-- 状态：已实现独立服务、账户、设备证明、3 席位、主动试用、可信账本、签发、撤销、HTTP 接口及备份恢复；原生密钥、电脑恢复证明与 Pro 逐次签名首轮接入通过。NAS 预发布部署、恢复演练和 Cloudflare 公网 HTTPS 检查已通过；真实邮件已投递并确认，独立预发布公钥与手动订阅 Beta 激活已接通。可售生产服务、真实支付、正式目录与跨平台真机验收仍未完成。
-- 当前公开 Beta 不是正式 Pro。没有商户时仍返回 `paymentsEnabled: false`，不存在可用购买入口。
-- 2026-12-11 新增 [Element Plus 管理后台](ADMIN.md) 的本地实现，通过可选独立管理监听器查询用户、释放授权设备和管理手动订阅；普通用户 HTTP 继续仅提供客户接口。尚未部署此管理页面。
-- 已追加固定订单与原子结算、schema 4 通知收件箱和重启恢复，供完成验签 / 查单后的可信支付适配器使用，客户 HTTP 不开放。真实支付未接通，详见 [购买订单](PURCHASE-ORDERS.md)、[支付通知](PAYMENT-NOTIFICATIONS.md)。
+- 账户、设备证明、3 席位、主动试用、可信账本、签发、撤销、固定订单与通知恢复保留；客户 HTTP 不开放支付或管理方法。真实支付与完整商业上线验收未完成，`paymentsEnabled: false`。
+- 新 [管理后台](../management/README.md) 提供权限、业务管理和真实数据统计，通过私有管理通道调用授权服务；旧后台仅为兼容入口，启用管理通道时不再启动旧 Web 管理监听器。
 
 ## 1. 模块与运行环境
 
-`licensing-service/` 独立运行，使用 Node.js 24 或以上、内置 SQLite 和 Node 密码学模块，没有第三方 npm 依赖。现有电脑控制端仍可使用其原 Node 版本，不随此服务强行升级。
+`licensing-service/` 使用 Node.js 24+、MySQL 8.4、锁定版本的 `mysql2` 和 Node 密码学模块。先执行 `npm ci --prefix licensing-service`；部署包包含依赖锁，容器构建使用 `npm ci`。电脑控制端的运行时不随此次服务端迁移更改。
 
-早期使用本机已有 Node 24.22.3 / SQLite 3.54.1 验证；部署包现固定 Node 24.23.0，并在独立临时目录下载官方发行包、核对 SHA-256 后通过后端、客户端与部署包共 102 项检查。没有安装系统级 Node，也没有更改应用自带运行时。版本、下载源与校验值见 `deploy/licensing/runtime.json`；更换运行时前须重新执行测试和恢复演练。NAS／Komodo／Tunnel 的独立部署步骤与实际验收状态见 [NAS 部署](NAS-DEPLOYMENT.md)。
+部署规则固定 Node 24.23.0；本次 Windows 服务回归使用该版本，Linux 文件权限与 Unix 管理通道另用本机缓存的 Node 24.15.0 容器补验。部署默认镜像仍按 `deploy/licensing/runtime.json` 固定版本；Linux 补验不代表验证了另一版本的生产发布。MySQL 业务迁移版本从 1 开始，与旧 SQLite schema 1～5 分开。
 
 | 文件 | 职责 |
 | --- | --- |
 | `auth-crypto.mjs` | 密码散列、验证码摘要、设备公钥规范化及签名证明 |
-| `database.mjs` | SQLite 事务、表结构、时间下限和本机目录独占 |
+| `database.mjs` / `mysql-schema.mjs` | MySQL 连接、业务表迁移、时钟行锁与嵌套保存点 |
+| `import-sqlite.mjs` | 停旧服务后一次性只读导入 SQLite，空目标校验及全事务内容核对 |
+| `management-bridge.mjs` | 本机私有业务管理通道 |
+| `business-settings.mjs` / `admin-statistics.mjs` | 持久化业务配置及真实聚合统计 |
 | `service.mjs` | 账户、席位、试用、付款 / 退款账本与签发 |
 | `purchase-orders.mjs` | 可信报价冻结、订单去重、确认关单与付款原子入账；不对客户 HTTP 开放 |
 | `payment-notifications.mjs` | 已验证回执持久保存、自动恢复、退款优先与核对队列；不对客户 HTTP 开放 |
 | `http.mjs` | 仅用户可用的明确路由、来源校验、限流和响应脱敏 |
 | `config.mjs` / `server.mjs` | 显式配置、邮件适配器、启动与停止 |
-| `operations.mjs` | 停服备份、完整性校验、新目录恢复与运行中的只读通知核查 |
+| `operations.mjs` | MySQL 业务 JSON 一致性快照、空目标恢复及只读通知核查 |
 
 账期计算复用 `agent/subscription-policy.mjs`，签名复用 `agent/license-credentials.mjs`，不能维护另一套互相冲突的业务规则。
 
@@ -36,7 +38,7 @@
 6. 试用由用户明确选择。客户端须在成功连接电脑、身份保存成功后调用；仅注册和登录不计时。服务按账户及已使用的设备公钥记录 7 天试用，不因重复激活延长。
 7. 激活和试用在数据库事务里检查 3 个活动席位。电脑不单独计费。解绑保留原设备记录、增加授权修订并生成签名撤销结果。
 8. 已激活设备可凭私钥证明刷新，不需要长期保存账户密码或账户会话。刷新也能取回退款或解绑后的签名状态。
-9. 迁移到其他账户前，原账户须先解绑。schema 2 在事务中保留旧账户精确签名撤销凭据，每设备最多 32 个历史账户；激活和后续私钥刷新返回 `priorAccountRevocations` 链。客户端先验证并保存撤销链，再保存更高修订的新授权，修复服务接受但本机保存失败，以及跨过中间账户的恢复。
+9. 迁移到其他账户前，原账户须先解绑。旧 SQLite schema 2 引入的跨账户撤销记录已迁入 MySQL，继续在事务中保留旧账户精确签名撤销凭据，每设备最多 32 个历史账户；激活和后续私钥刷新返回 `priorAccountRevocations` 链。客户端先验证并保存撤销链，再保存更高修订的新授权，修复服务接受但本机保存失败，以及跨过中间账户的恢复。
 
 设备标识是 `d_` 加规范化 P-256 公钥的 SHA-256。挑战绑定服务身份、用途、账户、设备、随机数和 5 分钟期限；签名字节以 `launchpad-license-device/v1\n` 开头，随后为键排序的规范 JSON，签名采用 SHA-256 / ECDSA、64 字节 P1363、base64url。
 
@@ -110,7 +112,8 @@ POST 限 JSON 对象、16 KiB、明确字段，不接受压缩正文。Origin �
 必需配置：
 
 - `mode` 显式选择 `production` 或 `development`。生产身份是无路径 HTTPS origin；开发 HTTP 只允许本机。
-- `dataDir` 位于本机可靠磁盘，单进程拥有；不能让多台主机共享 NAS 数据目录。目录内 SQLite、WAL、席位、账期及去重记录视为一个整体。
+- `dataDir` 是本机私有运行目录，保存目录占用记录、管理 Socket 和兼容管理员凭据；不同进程不能共用它。账户、席位、账期及去重记录已存入 MySQL。原目录若保留 SQLite 且目标无导入标记，会拒绝启动，不能绕过检查启用空账。
+- 必须提供 `DB_HOST`、`DB_PORT`（默认 3306）、`DB_NAME`、`DB_USER` 和 `DB_PASSWORD`。授权服务和后台必须指向同一个 schema；与其他项目、测试环境隔离，不连接其他项目的业务库。推荐使用受限 `.env` 或部署 Secret。显式配置文件的 `database` 对象也可用于受控开发/测试，不能把真实凭据提交仓库。
 - `privateKeyFile` 为独立 P-256 签发私钥，`keyId` 为其固定标识；`authPepperFile` 为至少 32 字节随机值的 base64url 文本。不得复用 Android 签名或配对私钥。
 - POSIX 上私钥、认证密钥和邮件 token 文件权限须为 600；实际密钥不进仓库、安装包或聊天日志。不要用示例 / 测试私钥签发生产授权。
 - `releasesFile` 是追加维护的真实正式版本目录；结构为 `{version, channel, releasedAt}` 数组，UTC 时间明确，补丁须有对应已发布功能版本基线。不得删除历史功能版本导致用户失去回退归属。
@@ -119,55 +122,71 @@ POST 限 JSON 对象、16 KiB、明确字段，不接受压缩正文。Origin �
 - `mail` 可省略，省略时注册与邮箱恢复明确不可用，不打印代用验证码。
 - `pricing` 可省略，省略时新的内部服务端报价入口不可用；显式配置正式付费 `launchedAt` 后，年付按 69 元／首发首次付费年单 49 元计算，月付需要已确认的 `monthlyAmountFen`。价格与资格从服务端配置和账户账本读取，客户不能传入金额；配置不会开放收款，详情见 [订单与价格策略](PURCHASE-ORDERS.md)。
 
-服务环境启动：
+服务环境启动（环境文件需提供本项目正确的 `DB_*`，数据库地址须从运行位置可达）：
 
 ```sh
+npm ci --prefix licensing-service
 export LAUNCHPAD_LICENSE_CONFIG=/etc/launchpad-license/service.json
-node licensing-service/server.mjs
+node --env-file=/private/launchpad.env licensing-service/server.mjs
 ```
+
+NAS 使用当前 [合并 Compose](../management/README.md#nas-部署准备与切换)，包含授权服务、后台及唯一的项目 MySQL。旧 `prepare-nas-deployment.mjs` 不再生成 SQLite 恢复脚本。配置初始化、导出旧管理员等离线工具使用 `loadServiceConfig(..., { requireDatabase: false })`；真实服务启动和预检仍强制验证 MySQL 配置。
 
 收到 SIGTERM / SIGINT 后停止接受新请求，等待当前处理及密码散列 / 数据保存结束，再关闭数据库和目录所有权。启动失败只报告配置、权限、版本或占用检查方向，不输出密钥内容。进程管理、TLS 证书、日志保留和告警须在实际托管环境落实。
 
 邮件适配器配置 HTTPS `endpoint` 和独立 `tokenFile`。默认协议 POST `{messageId,email,purpose,code,expiresAt}`，带 Bearer token 和 `Idempotency-Key: messageId`，要求 JSON `{"accepted":true}`。可显式配置 `protocol: "project-mail"`，兼容已核查的现有 `mail.moyuu.ink/v1/send`：转换为固定主题和纯文本正文，要求 HTTP 202 与有效 `id`。10 秒超时覆盖整个响应、不跟随跳转、不自动盲重试；响应必须为 JSON 且不超过 1 KB，失败只返回通用错误。适配器不得记录验证码，并须按 messageId 去重。当前 NAS 项目凭据已接入，测试邮件已由用户确认收到；未来投递仍需按实际回执与收件情况分别判断。配置、测试和启用门槛见 [邮件接入](EMAIL-DELIVERY.md)。
 
-当前没有调用真实邮件服务、创建生产签发密钥或使用商户账号。NAS 预发布使用独立开发配置与空正式版本目录，不能签发当前 Beta 的正式 Pro；实际部署与域名状态以 [NAS 部署](NAS-DEPLOYMENT.md) 为准。
+本次迁移测试使用虚构账户和受控邮件捕获器，没有外发真实邮件、创建生产签发密钥或使用商户账号。此前 NAS 联调属于历史记录；本版 MySQL 的真实环境切换须另行授权和验收。
 
-## 7. 备份与恢复
+## 7. 备份、导入与恢复
 
-使用 SQLite 一致性备份 API，先停止服务。工具取得同一数据目录独占，忙时拒绝备份；校验版本、数据库完整性和外键，再以权限 600 的文件发布结果。目标备份已存在时拒绝覆盖。
+正式备份应保存整个共用 MySQL 库（包括后台和业务表），并另存配置加密密钥、签发私钥、认证密钥及必要运行配置。旧 SQLite 环境必须先停旧服务并用匹配旧版本的工具备份；新操作工具不能拿旧路径当作 MySQL 配置。切换的具体步骤见 [MySQL 迁移说明](MYSQL-MIGRATION.md)。
+
+一次性导入工具 `import-sqlite.mjs <原licensing.sqlite路径>` 从环境读取 `DB_*`。它支持旧 schema 1～5，检查源完整性、外键及已支持对象；拒绝未知版本、额外表/视图/触发器和非空目标业务表。来源只读，目标业务数据在一个事务内导入并逐表核对完整内容；失败回滚，相同来源重复执行幂等。目标的已有后台表可以保留。源目录占用检查不能替代对旧容器停机的确认。
+
+业务操作工具的当前 CLI 如下，须在已配置正确数据库的受控环境或授权服务容器中执行：
 
 ```sh
-node licensing-service/operations.mjs backup /var/lib/launchpad-license /secure-backups/license-2026-12-05.sqlite
-node licensing-service/operations.mjs restore /secure-backups/license-2026-12-05.sqlite /var/lib/launchpad-license-restored
+node licensing-service/operations.mjs backup /private/launchpad-business.json
+node licensing-service/operations.mjs notifications --state review --limit 20
+# 仅在明确配置的空业务目标中恢复；不得对正在使用的业务库执行
+node licensing-service/operations.mjs restore /private/launchpad-business.json
 ```
 
-恢复目标必须是尚未存在的新目录；原目录及原文件从不覆盖。恢复后使用原生产签发密钥、keyId、认证密钥和完整正式版本目录，在新目录做隔离校验，再切换配置。备份包含密码散列、邮箱、恢复密钥摘要和会话摘要，需要独立访问控制与加密存储；签发私钥与认证密钥应另行安全备份，不包含在数据库备份里。
+业务 JSON 快照使用 MySQL 只读一致性事务，不推进业务时钟，目标文件存在时拒绝覆盖；恢复会核对格式和内容校验值，只允许空业务表，保留 `admin_*`。JSON 包含账户、密码摘要、会话、支付通知等敏感数据，必须私有存储。它不包含后台表、配置或密钥，不能替代整库备份。
 
-恢复点之后的订单、退款、解绑和修订可能尚未在旧备份中。**对账并补齐缺失事件、修订后再恢复公开服务**；不能让旧数据库覆盖已发生退款，不能通过降低客户端修订检查强行恢复。正式支付渠道接入时还须完成增量事件重放和恢复点对账演练。
-
-备份校验支持 schema 1–5，复制前不修改源数据库版本；旧备份恢复到新目录后由服务迁移到 schema 5，不创造旧版不存在的撤销记录。已验证备份恢复保留跨账户撤销链、订单幂等、通知处理状态、年付回退、退款、设备撤销和会话；损坏备份、未来版本和现有恢复目录被拒绝。生产备份周期、保留时长、异地恢复与丢钥匙处理流程仍需部署验收。
+恢复点之后的订单、退款、解绑和修订可能不在备份中。核对并补齐缺失事件后再恢复公开服务；不能通过删除卷、降低客户端修订或切回旧 SQLite 恢复已经失效的授权。生产备份周期、异地恢复、真实商户对账和密钥丢失流程仍需实际部署验收。
 
 ## 8. 已验证与下一步
 
-本轮在临时目录、临时签名密钥、测试邮件捕获器和模拟账本上验证，没有真实购买或外发邮件：
+本次迁移在项目独立 `launchpad_management_test` MySQL 库、临时目录、独立签发密钥及受控邮件/支付输入中验证。服务、后台、UI 和容器的共享数据库测试串行执行，没有连接真实业务库或外发邮件。
 
-- 34 项授权服务测试及 4 项真实账户客户端联调通过，含真实本机 HTTP 流程、来源 / 身份 / JSON 边界、跨重启限流、账号恢复、3 席位、试用、月付 / 年付回退、乱序退款、签名降权、备份恢复及中心签发至电脑端的完整隔离联调；无正式版本时不会消耗试用。
-- lp2 核心 6 项、电脑恢复证明 5 项通过；控制端全量 262 项，261 通过，1 个 Windows 专项在当前 Mac 跳过。
-- 授权页面 14 项通过，区分解绑 / 停用与普通到期，分别显示订阅已付时间和离线验证期限，并校验原生身份后恢复 lp2；现有界面全量回归通过。
+服务端测试按批次执行，保留原失败和修复后复验的实际结果：
 
-运行：
+| 批次 | 环境 | 结果 |
+| --- | --- | --- |
+| 服务全量首轮 | Windows / Node 24.23.0 | 136 项：132 通过、3 失败、1 平台跳过 |
+| 修复与补充定向复验 | Windows / Node 24.23.0 | 36 项：35 通过、0 失败、1 平台跳过 |
+| 平台补验 | Linux / Node 24.15.0 容器 | 3 项全部通过 |
+
+首轮的三个问题分别为 Windows 符号链接权限、旧 NAS 工具的离线配置加载和邮件夹具变量；已修正并复验。Windows 的 NAS 只读文件替换与 Unix Socket 用例在 Linux 执行，Linux 还验证了凭据文件的符号链接拒绝。定向批次包含新增的旧 SQLite 未知对象拒绝测试，各批有重叠，不能直接累加为一次完整全量运行报告。
+
+已覆盖注册/找回与会话、3 席位并发限制、设备证明和授权修订、月末账期、订单与支付通知幂等、退款优先、嵌套保存点、故障回滚、进程被杀后恢复、MySQL 快照恢复、SQLite schema 1～5 导入、原始内容保持、非空目标保护，以及真实 HTTP 至电脑控制端链路。后台、统计图表、打包及账户客户端联合验收结果见 [联合验收记录](ADMIN-FOUNDATION-VERIFICATION.md)。
+
+复现命令（Node 24+，仅本项目隔离测试库）：
 
 ```sh
-node --test licensing-service/test/*.test.mjs
-npm test --prefix agent
-npm test --prefix tests/ui
+npm ci --prefix licensing-service
+npm run test:db --prefix management
+node --test --test-concurrency=1 licensing-service/test/*.test.mjs
+node --test --test-concurrency=1 tests/integration/account-client.mjs
 ```
 
-账户 / 席位 / 主动试用界面、原生安全凭据保存及在线刷新已首轮接入，见 [账户与本机授权](ACCOUNT-AND-LICENSE.md)。手机场景布局、身份绑定传输加密和 Pro 首发权限矩阵已在源码与隔离环境验证；邮件、NAS 预发布和独立预发布公钥现已接通；商户、正式购买、成套历史交付与跨平台真机升级仍待完成。当前不能代表完整线上购买授权闭环。
+账户客户端集成还需要 `tests/ui` 的 JSDOM 测试依赖。不要同时运行其他使用该测试库的后台、UI 或容器验收。客户端安装、真实商户、正式购买、历史交付与跨平台真机升级仍需分别验收，隔离通过不代表商业收款上线。
 
 ## 手动授予订阅（收款关闭阶段）
 
-schema 5 新增独立手动订阅台账，通过 NAS 私有 Unix socket 和已有 Komodo 管理权限查询、授予月期／年期、撤销；不向客户 HTTP 开放管理方法，也不伪造支付或订单。资格选项、幂等编号、审计、备份与命令见 [后台手动订阅](MANUAL-SUBSCRIPTIONS.md)。部署包现为 40 个审阅文件，新增私有管理模块随包校验；真实 NAS 部署结果见 [NAS 部署](NAS-DEPLOYMENT.md)。
+旧 SQLite schema 5 引入的手动订阅台账现已迁入 `licensing_manual_subscriptions`，可通过新后台或 NAS 私有 Unix socket 查询、授予月期／年期、撤销；不向客户 HTTP 开放管理方法，也不伪造支付或订单。资格选项、幂等编号、审计、备份与命令见 [后台手动订阅](MANUAL-SUBSCRIPTIONS.md)。当前模块与依赖锁均随部署清单校验；本版联合验收见 [验收记录](ADMIN-FOUNDATION-VERIFICATION.md)，旧 NAS 记录不代表已经部署本版。
 
 ## 账户资料导出
 

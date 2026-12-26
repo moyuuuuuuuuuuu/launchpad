@@ -39,12 +39,12 @@ printf '%s' '{"email":"user@example.com","grantId":"grant_替换成查询返回�
 
 ## 迁移与当前限制
 
-数据库 schema 5 新增 `manual_subscriptions`，schema 1–4 可增量迁移；保留账户、会话、设备、账期和回执。升级前必须备份；schema 4 的旧镜像不能直接读取 schema 5，回滚须用匹配版本核对备份及升级后的新增记录，不能简单改回镜像并丢掉新数据。
+当前台账位于项目共用 MySQL 的 `licensing_manual_subscriptions`，授权服务与后台共用同一库。旧 SQLite schema 5 的记录通过一次性导入保留，旧 schema 1～4 不会凭空生成授予记录；MySQL 业务迁移版本为 1。先停旧服务并备份，再按 [MySQL 迁移说明](MYSQL-MIGRATION.md) 导入空业务目标。新 MySQL 接受业务后不能直接切回旧 SQLite。
 
 2026-12-06 已启用独立预发布签发身份，更新后的客户端和控制端可在有效赠送订阅内使用当前 Beta 的 Pro。先前公钥为空、仅开放账户的阶段限制已替代；原开发密钥未加入客户端。后台授予后刷新账户会自动尝试激活并同步已连接电脑，仍需实际设备安装验收，收款不开放。详见 [Pro 激活](PRO-ACTIVATION.md)。
 
-7 项专项覆盖幂等、月末、12 月资格、赠送到期、撤销／签名修订、付款记录保留、错误／重叠输入、私有管理通道、旧 schema 迁移及备份恢复。普通 API 拒绝管理方法另有 HTTP 回归覆盖。
+本次 MySQL 回归覆盖幂等、月末、12 月资格、赠送到期、撤销／签名修订、付款记录保留、错误／重叠输入、Unix 私有管理通道及 JSON 快照恢复，旧 SQLite 导入另有专项。Windows 跳过 Unix Socket 用例，Linux 容器补验通过。普通 API 拒绝管理方法另有 HTTP 回归覆盖，详见 [服务验证记录](LICENSING-SERVICE.md#8-已验证与下一步)。
 
-## NAS 实际验收
+## NAS 历史验收（旧 SQLite 版）
 
 2026-12-06 已部署 schema 5 和管理命令，私有 socket 权限 600、配置／原表计数与升级前快照保持、完整性及代理检查均通过。真实管理通道执行只读查询并正确返回账户不存在，没有替用户创建账户或授予订阅。数据库备份、镜像和迁移结果见 [NAS 部署记录](NAS-DEPLOYMENT.md)。

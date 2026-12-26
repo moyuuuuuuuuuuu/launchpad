@@ -14,7 +14,7 @@ export async function startOperatorServer({service,dataDir}){
    const methods={'/inspect':'inspectManualSubscriptions','/grant':'grantManualSubscription','/revoke':'revokeManualSubscription'};
    if(!Object.hasOwn(methods,req.url))return send(404,{error:'管理操作不存在'});
    if(req.headers['content-type']!=='application/json'||req.headers['content-encoding']||Number(req.headers['content-length'])>MAX)return send(400,{error:'管理请求格式无效'});
-   const input=await readJSON(req);send(200,service[methods[req.url]](input));
+   const input=await readJSON(req);send(200,await service[methods[req.url]](input));
   }catch(error){send(Number.isInteger(error.status)?error.status:400,{error:error.status?error.message:'管理请求未完成，请核对输入与服务状态'});}
  });server.requestTimeout=5000;server.headersTimeout=5000;
  try{await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(socketPath,resolve);});await chmod(socketPath,0o600);const created=await lstat(socketPath);let closePromise;return {socketPath,close(){return closePromise??=(async()=>{server.closeIdleConnections();await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));try{const current=await lstat(socketPath);if(current.ino===created.ino&&current.dev===created.dev)await unlink(socketPath);}catch(error){if(error.code!=='ENOENT')throw error;}})();}};}

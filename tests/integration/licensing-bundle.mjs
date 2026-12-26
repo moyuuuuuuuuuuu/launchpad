@@ -5,8 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {generateKeyPairSync,randomBytes,createHash} from 'node:crypto';
-import {DatabaseSync} from 'node:sqlite';
-import {gunzipSync} from 'node:zlib';
+import {testDatabase,testSql} from '../../licensing-service/test/mysql-fixture.mjs';
 import {createServer} from 'node:net';
 import {spawn,spawnSync} from 'node:child_process';
 import {packageLicensingService} from '../../tools/package-licensing-service.mjs';
@@ -24,7 +23,7 @@ async function profile(root,extra={}){
  const signing=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),pepper=randomBytes(32).toString('base64url'),port=await freePort();
  await writeFile(path.join(root,'issuer.pem'),signing.privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o400});await writeFile(path.join(root,'pepper'),pepper,{mode:0o400});
  await writeFile(path.join(root,'releases.json'),JSON.stringify([{version:'1.0.0',channel:'stable',releasedAt:'2020-01-01T00:00:00.000Z'}]));
- const config={mode:'development',issuer:'https://stage.example.test',host:'127.0.0.1',port,trustProxy:true,dataDir:'./data',keyId:'bundle-fixture',privateKeyFile:'./issuer.pem',authPepperFile:'./pepper',releasesFile:'./releases.json',...extra},filename=path.join(root,'service.json');
+ const config={mode:'development',issuer:'https://stage.example.test',host:'127.0.0.1',port,trustProxy:true,dataDir:'./data',database:testDatabase(root),keyId:'bundle-fixture',privateKeyFile:'./issuer.pem',authPepperFile:'./pepper',releasesFile:'./releases.json',...extra},filename=path.join(root,'service.json');
  await writeFile(filename,JSON.stringify(config),{mode:0o600});return {signing,pepper,port,config,filename};
 }
 async function start(bundle,filename){
@@ -42,6 +41,9 @@ test('packaging uses an exact file set and excludes private, runtime and unrevie
  for(const name of await bundleFiles(output))assert(!(await readFile(path.join(output,name),'utf8')).includes('NEVER_PACKAGE_PRIVATE_FIXTURE'));
  assert.equal(JSON.parse(await readFile(path.join(output,'package.json'),'utf8')).type,'commonjs');assert(!(await bundleFiles(output)).some(name=>name.includes('node_modules')||name.includes('/test/')));
  await assert.rejects(packageLicensingService({sourceRoot:source,output}),{code:'EEXIST'});assert.deepEqual(await verifyLicensingBundle(output),report);
+ const packaged=JSON.parse(await readFile(path.join(output,'licensing-service/package.json'),'utf8'));assert.equal(packaged.dependencies.mysql2,'3.27.0');
+ await mkdir(path.join(output,'licensing-service/node_modules'));await writeFile(path.join(output,'licensing-service/node_modules/installed.txt'),'dependency');await verifyLicensingBundle(output);
+ await mkdir(path.join(output,'node_modules'));await writeFile(path.join(output,'node_modules/extra'),'unreviewed');await assert.rejects(verifyLicensingBundle(output));
 }));
 
 test('changed files, extra files and symbolic source inputs are rejected',async()=>temporary(async root=>{
@@ -56,27 +58,28 @@ test('deployment inspection is read-only, redacts secrets and rejects incomplete
  const data=await profile(root),checked=await inspectServiceDeployment(data.filename);assert.equal(checked.ok,true);assert.equal(checked.database.exists,false);assert.equal(checked.commercialReady,false);assert.equal(checked.paymentsEnabled,false);
  const forced=await inspectServiceDeployment(data.filename,{requireProduction:true});assert.equal(forced.ok,false);assert(forced.issues.some(issue=>issue.code==='PRODUCTION_MODE'));
  const text=JSON.stringify(forced);assert(!text.includes(data.pepper));assert(!text.includes('BEGIN PRIVATE KEY'));assert(!text.includes(root));
- await chmod(path.join(root,'pepper'),0o644);assert.equal((await inspectServiceDeployment(data.filename)).ok,false);await chmod(path.join(root,'pepper'),0o400);
+ if(process.platform!=='win32'){await chmod(path.join(root,'pepper'),0o644);assert.equal((await inspectServiceDeployment(data.filename)).ok,false);await chmod(path.join(root,'pepper'),0o400);}
  await writeFile(data.filename,JSON.stringify({...data.config,mode:'production',issuer:'https://license.example.invalid'}));const production=await inspectServiceDeployment(data.filename);assert.equal(production.ok,false);assert(production.issues.some(issue=>issue.code==='ISSUER_PLACEHOLDER'));
 }));
 
 test('a standalone bundle resumes a receipt, serves the bound API, stops cleanly and restores its original account',async()=>temporary(async root=>{
  const bundle=path.join(root,'bundle');await packageLicensingService({output:bundle});const data=await profile(root),mail=[];
+ const installed=spawnSync(process.platform==='win32'?'npm.cmd':'npm',['ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund'],{cwd:path.join(bundle,'licensing-service'),encoding:'utf8',shell:process.platform==='win32'});assert.equal(installed.status,0,installed.stderr);
  const {createLicensingService}=await import(pathToFileURL(path.join(bundle,'licensing-service/service.mjs')));
- const service=await createLicensingService({dataDir:path.join(root,'data'),privateKey:data.signing.privateKey,keyId:'bundle-fixture',authPepper:data.pepper,issuer:data.config.issuer,releases:JSON.parse(await readFile(path.join(root,'releases.json'),'utf8')),deliverCode:async value=>mail.push(value),paymentWorker:false});
+ const service=await createLicensingService({database:data.config.database,dataDir:path.join(root,'data'),privateKey:data.signing.privateKey,keyId:'bundle-fixture',authPepper:data.pepper,issuer:data.config.issuer,releases:JSON.parse(await readFile(path.join(root,'releases.json'),'utf8')),deliverCode:async value=>mail.push(value),paymentWorker:false});
  const code=await service.requestCode({email:'bundle-fixture@example.test',purpose:'register'}),created=await service.register({challengeId:code.challengeId,code:mail[0].code,password:'isolated-bundle-password-2026'});
- const now=new Date().toISOString(),order=service.preparePurchaseOrder({accountId:created.account.id,provider:'bundle-fixture',requestId:'order',plan:'annual',priceId:'fixture-annual',amountFen:6900,currency:'CNY',expiresAt:new Date(Date.now()+600000).toISOString()});
- const notice=service.acceptVerifiedPaymentNotification({type:'paid',provider:order.provider,merchantOrderId:order.merchantOrderId,eventId:'paid',transactionId:'transaction',amountFen:6900,currency:'CNY',paidAt:now});await service.close();
+ const now=new Date().toISOString(),order=await service.preparePurchaseOrder({accountId:created.account.id,provider:'bundle-fixture',requestId:'order',plan:'annual',priceId:'fixture-annual',amountFen:6900,currency:'CNY',expiresAt:new Date(Date.now()+600000).toISOString()});
+ const notice=await service.acceptVerifiedPaymentNotification({type:'paid',provider:order.provider,merchantOrderId:order.merchantOrderId,eventId:'paid',transactionId:'transaction',amountFen:6900,currency:'CNY',paidAt:now});await service.close();
  let app=await start(bundle,data.filename);
  const request=async(route,token)=>{const response=await fetch('http://127.0.0.1:'+data.port+route,{headers:{Host:'stage.example.test','X-Forwarded-For':'203.0.113.8',...(token?{Authorization:'Bearer '+token}:{})}});const value=await response.json();assert.equal(response.status,200,JSON.stringify(value));return value;};
  try{assert.equal((await request('/healthz')).ok,true);assert.equal((await request('/v1/metadata')).paymentsEnabled,false);const account=await request('/v1/account',created.session.token);assert.equal(account.id,created.account.id);assert.equal(account.entitlement.access,'subscription');}
  finally{await app.stop();}
- const operations=path.join(bundle,'licensing-service/operations.mjs'),backup=path.join(root,'snapshot.sqlite'),restored=path.join(root,'restored');
- for(const args of [['backup',path.join(root,'data'),backup],['restore',backup,restored]]){const result=spawnSync(process.execPath,[operations,...args],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);}
- for(const filename of [path.join(root,'data/licensing.sqlite'),backup,path.join(restored,'licensing.sqlite')]){const db=new DatabaseSync(filename,{readOnly:true});try{assert.equal(db.prepare('SELECT COUNT(*) n FROM sessions WHERE hash=?').get(createHash('sha256').update(created.session.token).digest('hex')).n,1,'Session survives backup and restore');}finally{db.close();}}
- const second=path.join(root,'restored-service.json');await writeFile(second,JSON.stringify({...data.config,dataDir:restored}),{mode:0o600});app=await start(bundle,second);
- try{assert.equal((await request('/v1/account',created.session.token)).id,created.account.id);const report=spawnSync(process.execPath,[operations,'notifications',restored,'--state','applied'],{encoding:'utf8'});assert.equal(report.status,0,report.stderr);const item=JSON.parse(report.stdout).items.find(value=>value.id===notice.notification.id);assert.equal(item.attempts,1);}
+ const operations=await import(pathToFileURL(path.join(bundle,'licensing-service/operations.mjs'))),backup=path.join(root,'snapshot.json'),restoredDatabase=testDatabase(root+'-restore');
+ await operations.backupLicensingDatabase(data.config.database,backup);await operations.restoreLicensingDatabase(backup,restoredDatabase);
+ const second=path.join(root,'restored-service.json');await writeFile(second,JSON.stringify({...data.config,database:restoredDatabase,dataDir:path.join(root,'restored-runtime')}),{mode:0o600});app=await start(bundle,second);
+ try{assert.equal((await request('/v1/account',created.session.token)).id,created.account.id);const report=await operations.inspectPaymentNotifications(restoredDatabase,{state:'applied'});assert.equal(report.items.find(value=>value.id===notice.notification.id).attempts,1);}
  finally{await app.stop();}
+
 }));
 
 test('development bootstrap is explicit, preserves credentials and refuses partial or production profiles',async()=>temporary(async root=>{
@@ -90,23 +93,9 @@ test('development bootstrap is explicit, preserves credentials and refuses parti
  await rm(path.join(directory,'auth-pepper'));await assert.rejects(initialiseDevelopmentProfile(directory,issuer));assert.deepEqual(await readFile(path.join(directory,'issuer.pem')),original);
 }));
 
-test('NAS handoff transfers the exact verified archive and keeps the service private',async()=>temporary(async root=>{
- const output=path.join(root,'kit'),report=await prepareNasDeployment(output),script=await readFile(path.join(output,'komodo-predeploy.sh'),'utf8');
- const encoded=script.match(/printf '%s' '([A-Za-z0-9+/=]+)' \| base64 -d/);assert(encoded,'Archive is explicitly embedded');const bytes=Buffer.from(encoded[1],'base64');assert.equal(createHash('sha256').update(bytes).digest('hex'),report.archiveSha256);
- assert.deepEqual(await readFile(path.join(output,'bundle.tar.gz')),bytes);
- const listed=spawnSync('/usr/bin/tar',['-tzf','-'],{input:bytes,encoding:'utf8'});assert.equal(listed.status,0,listed.stderr);assert.deepEqual(listed.stdout.trim().split('\n').filter(name=>!name.endsWith('/')).map(name=>name.replace(/^\.\//,'')).sort(),await bundleFiles(path.join(output,'bundle')));
- // macOS tar can hide AppleDouble entries when listing; check raw headers as Linux extraction will see them.
- const raw=gunzipSync(bytes),names=[];for(let offset=0;offset+512<=raw.length;){const header=raw.subarray(offset,offset+512),name=header.subarray(0,100).toString().split('\0')[0];if(!name)break;const size=parseInt(header.subarray(124,136).toString().replace(/\0/g,'').trim()||'0',8),type=String.fromCharCode(header[156]);assert(!name.split('/').some(part=>part.startsWith('._')),'AppleDouble metadata must not enter a Linux bundle');if(type==='0'||type==='\0')names.push(name.replace(/^\.\//,''));offset+=512+Math.ceil(size/512)*512;}
- assert.deepEqual(names.sort(),await bundleFiles(path.join(output,'bundle')));
- for(const name of ['komodo-predeploy.sh','komodo-postdeploy.sh'])assert.equal(spawnSync('/bin/sh',['-n',path.join(output,name)]).status,0);
- const compose=await readFile(path.join(output,'compose.yaml'),'utf8');assert(compose.includes('"127.0.0.1:18096:8080"'));assert(compose.includes(report.image));assert(!compose.includes('${'));assert(!compose.includes('/var/run/docker.sock'));assert(!compose.includes('network_mode: host'));
- await assert.rejects(prepareNasDeployment(output),{code:'EEXIST'});
- await assert.rejects(prepareNasDeployment(path.join(root,'unsafe'),{registryMirror:'example.test/$(unsafe)'}));
- const mirrored=await prepareNasDeployment(path.join(root,'mirror'),{registryMirror:'public.ecr.aws/docker',emailConfigured:true});assert(mirrored.bases.node.startsWith('public.ecr.aws/docker/library/node@sha256:'));assert.equal(mirrored.manifestSha256,report.manifestSha256);assert.match(await readFile(path.join(root,'mirror/komodo-postdeploy.sh'),'utf8'),/assert.equal\(metadata.emailConfigured,true\)/);assert.match(await readFile(path.join(root,'mirror/komodo-staging-recovery.sh'),'utf8'),/assert.equal\(metadata.emailConfigured,true\)/);
- const downloaded=await prepareNasDeployment(path.join(root,'download'),{archiveUrl:'https://artifacts.example.test/commit/bundle.tar.gz'}),downloadScript=await readFile(path.join(root,'download/komodo-predeploy.sh'),'utf8');
- assert.equal(downloaded.manifestSha256,report.manifestSha256);assert(downloadScript.length<32768);assert(!downloadScript.includes('base64 -d'));assert(downloadScript.includes(downloaded.archiveSha256));
- assert.equal(createHash('sha256').update(await readFile(path.join(root,'download/bundle.tar.gz'))).digest('hex'),downloaded.archiveSha256);assert.equal(spawnSync('/bin/sh',['-n',path.join(root,'download/komodo-predeploy.sh')]).status,0);
- for(const archiveUrl of ['http://artifacts.example.test/bundle.tar.gz','https://user:password@artifacts.example.test/bundle.tar.gz',"https://artifacts.example.test/';touch /tmp/no",'https://artifacts.example.test/bundle.tar.gz?token=secret','https://artifacts.example.test/bundle.tar.gz#fragment'])await assert.rejects(prepareNasDeployment(path.join(root,'unsafe-url'),{archiveUrl}));
+test('legacy NAS handoff fails closed before emitting SQLite recovery scripts for MySQL',async()=>temporary(async root=>{
+ await assert.rejects(prepareNasDeployment(path.join(root,'kit')),/MySQL/);
+ await assert.rejects(readFile(path.join(root,'kit/komodo-staging-recovery.sh')),{code:'ENOENT'});
 }));
 
 test('the real deployment probe checks public Host and refuses unintended email, payment or release enablement',async()=>{

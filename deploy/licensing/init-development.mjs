@@ -21,7 +21,7 @@ export async function initialiseDevelopmentProfile(directory,issuer) {
     const key=createPrivateKey(await readFile(path.join(directory,prelaunch?'prelaunch-issuer.pem':'issuer.pem'),'utf8'));
     if(prelaunch&&createPublicKey(key).equals(createPublicKey(createPrivateKey(await readFile(path.join(directory,'issuer.pem'),'utf8')))))throw new Error('Prelaunch signing key must differ from the development key');
     if(key.asymmetricKeyType!=='ec'||key.asymmetricKeyDetails?.namedCurve!=='prime256v1'||!/^[A-Za-z0-9_-]{43}$/.test((await readFile(path.join(directory,'auth-pepper'),'utf8')).trim()))throw new Error('Existing profile cannot be validated');
-    await loadServiceConfig(path.join(directory,'service.json'));
+    await loadServiceConfig(path.join(directory,'service.json'), {requireDatabase:false});
     return {created:false,mode:'development',paymentsEnabled:false};
   }
   const keys=generateKeyPairSync('ec',{namedCurve:'prime256v1'});

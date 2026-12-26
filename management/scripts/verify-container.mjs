@@ -1,0 +1,24 @@
+import { readFile } from 'node:fs/promises';
+import { parseEnv } from 'node:util';
+import assert from 'node:assert/strict';
+const config = parseEnv(await readFile('work/test.env', 'utf8'));
+if (config.DB_NAME !== 'launchpad_management_test' || config.DB_USER !== 'launchpad_management_test') throw new Error('只允许在本项目隔离测试配置上验收');
+const base = 'http://127.0.0.1:36228'; let cookie = '';
+const call = async (route, body) => {
+  const response = await fetch(base + '/api' + route, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1', Cookie: cookie }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  return { status: response.status, data: await response.json(), cookie: response.headers.get('set-cookie') };
+};
+assert.equal((await fetch(base + '/readyz')).status, 200);
+assert.equal((await call('/launchpad/orders')).status, 401);
+const login = await call('/auth/login', { username: config.ADMIN_USERNAME, password: config.ADMIN_PASSWORD }); assert.equal(login.status, 200); cookie = login.cookie.split(';')[0];
+const statistics=(await call('/launchpad/statistics')).data.data;
+assert.equal(statistics.summary.users,2);assert.equal(statistics.summary.devices,1);assert.equal(statistics.summary.subscribedUsers,1);assert.equal(statistics.summary.subscriptionCoverage,50);assert.equal(statistics.daily.length,30);
+assert.equal((await call('/navigation')).data.data.filter(menu => menu.kind === 'page').length, 17);
+const orders = (await call('/launchpad/orders')).data.data; assert.equal(orders.total, 1); assert.equal(orders.items[0].amountFen, 6900);
+assert.equal((await call('/launchpad/notifications?state=review')).data.data.total, 1);
+const settings = (await call('/launchpad/settings')).data.data;
+const updated = await call('/launchpad/settings/update', { version: settings.version, launchedAt: null, monthlyAmountFen: 950, reason: '容器隔离验收' }); assert.equal(updated.status, 200);
+assert.equal((await call('/launchpad/settings')).data.data.monthlyAmountFen, 950);
+assert.equal((await call('/launchpad/orders')).data.data.items[0].amountFen, 6900);
+assert.equal((await call('/auth/logout', {})).status, 200); assert.equal((await call('/launchpad/statistics')).status, 401);
+console.log('容器集成通过：MySQL就绪、登录、17个菜单、真实业务通道、订单与通知、配置读写、冻结金额和退出鉴权。未输出凭据。');

@@ -1,3 +1,4 @@
+import { mysqlSettings, databaseFromEnv } from './database.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import {createPublicKey} from 'node:crypto';
@@ -14,10 +15,10 @@ async function read(filename, secret = false, limit = 65536) {
   if (secret && process.platform !== 'win32' && (info.mode & 0o077)) throw new Error('私钥与认证密钥文件必须仅当前用户可读，请先设置权限 600');
   return readFile(filename, 'utf8');
 }
-export async function loadServiceConfig(filename) {
+export async function loadServiceConfig(filename, { requireDatabase = true } = {}) {
   if (!filename) throw new Error('请通过 LAUNCHPAD_LICENSE_CONFIG 指定授权服务配置文件');
   const location = path.resolve(filename), base = path.dirname(location), config = JSON.parse(await read(location));
-  const allowed = ['mode', 'issuer', 'host', 'port', 'allowedOrigins', 'trustProxy', 'dataDir', 'keyId', 'privateKeyFile', 'authPepperFile', 'releasesFile', 'mail','releaseDistribution','pricing','admin'];
+  const allowed = ['mode', 'issuer', 'host', 'port', 'allowedOrigins', 'trustProxy', 'dataDir', 'keyId', 'privateKeyFile', 'authPepperFile', 'releasesFile', 'mail','releaseDistribution','pricing','admin','database'];
   if (!object(config) || Object.keys(config).some(key => !allowed.includes(key)) || !['production', 'development'].includes(config.mode)) throw new Error('授权配置字段或运行模式无效');
   const development = config.mode === 'development'; serviceOrigin(config.issuer, development);
   const resolve = name => { if (typeof config[name] !== 'string' || !config[name]) throw new Error('授权配置缺少必要文件路径'); return path.resolve(base, config[name]); };
@@ -60,6 +61,6 @@ export async function loadServiceConfig(filename) {
     if (!validAdminPasswordHash(passwordHash)) throw new Error('管理员密码摘要无效');
     admin = { http: { origin: settings.origin, username: settings.username, passwordHash, development }, listen: { host: adminHost, port: adminPort } };
   }
-  return { service: { dataDir: resolve('dataDir'), keyId: config.keyId, privateKey, authPepper, issuer: config.issuer, releases, deliverCode, pricing: config.pricing },
+  return { service: { database: config.database ? mysqlSettings(config.database) : requireDatabase ? databaseFromEnv() : undefined, dataDir: resolve('dataDir'), keyId: config.keyId, privateKey, authPepper, issuer: config.issuer, releases, deliverCode, pricing: config.pricing },
     http: { issuer: config.issuer, allowedOrigins: config.allowedOrigins ?? [], trustProxy: config.trustProxy ?? false, development,releaseDistribution }, listen: { host, port }, admin };
 }

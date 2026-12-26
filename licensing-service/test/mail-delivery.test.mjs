@@ -1,3 +1,4 @@
+import { testDatabase, testSql } from './mysql-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -40,7 +41,7 @@ test('both mail protocols submit the intended body once with a stable idempotenc
     assert.equal(received[1].body.to, message.email); assert.match(received[1].body.subject, /启动台.*找回账户/);
     assert(received[1].body.text.includes(message.code)); assert(received[1].body.text.includes(message.expiresAt));
     assert.equal(received[1].body.from, undefined); assert.equal(received[1].body.html, undefined);
-  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+  } finally { server.closeAllConnections(); await new Promise(async resolve => (await server.close(resolve))); }
 });
 
 test('mail endpoints, protocol names and project tokens are validated before any request', () => {
@@ -91,7 +92,7 @@ test('timeout covers a response body that stalls after the HTTP headers without 
     // Leave room for the local connection under concurrent native builds; still stall the body.
     const deliver = createMailDelivery({ endpoint, token, timeoutMs: 1000, fetchImpl: (_url, options) => fetch('http://127.0.0.1:' + server.address().port, options) });
     await assert.rejects(deliver(message), /未确认/); assert.equal(calls, 1);
-  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+  } finally { server.closeAllConnections(); await new Promise(async resolve => (await server.close(resolve))); }
 });
 
 test('configuration retains the original protocol and explicitly supports the existing project mail service', async () => {
@@ -101,7 +102,7 @@ test('configuration retains the original protocol and explicitly supports the ex
     await writeFile(path.join(root, 'issuer.pem'), keys.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
     await writeFile(path.join(root, 'pepper'), randomBytes(32).toString('base64url'), { mode: 0o600 });
     await writeFile(path.join(root, 'mail-token'), token, { mode: 0o600 }); await writeFile(path.join(root, 'releases.json'), '[]');
-    const config = { mode: 'development', issuer: 'https://license.example.test', dataDir: 'data', keyId: 'fixture', privateKeyFile: 'issuer.pem', authPepperFile: 'pepper', releasesFile: 'releases.json' };
+    const config = { database: testDatabase(path.join(root,'data')), mode: 'development', issuer: 'https://license.example.test', dataDir: 'data', keyId: 'fixture', privateKeyFile: 'issuer.pem', authPepperFile: 'pepper', releasesFile: 'releases.json' };
     const filename = path.join(root, 'service.json'), load = async () => { await writeFile(filename, JSON.stringify(config)); return loadServiceConfig(filename); };
     assert.equal((await load()).service.deliverCode, undefined);
     config.mail = { endpoint, tokenFile: 'mail-token' }; assert.equal(typeof (await load()).service.deliverCode, 'function');
@@ -117,7 +118,7 @@ test('a provider submission without confirmation cannot leave a usable registrat
   let service, submitted;
   try {
     const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-    service = await createLicensingService({ dataDir: root, privateKey: keys.privateKey, keyId: 'fixture', authPepper: 'isolated-mail-pepper-not-production', issuer: 'https://license.example.test', paymentWorker: false,
+    service = await createLicensingService({ database: testDatabase(root), dataDir: root, privateKey: keys.privateKey, keyId: 'fixture', authPepper: 'isolated-mail-pepper-not-production', issuer: 'https://license.example.test', paymentWorker: false,
       deliverCode: createMailDelivery({ endpoint, token, fetchImpl: async (_url, options) => { submitted = JSON.parse(options.body); return json({ accepted: false }); } }) });
     await assert.rejects(service.requestCode({ email: message.email, purpose: 'register' }), { status: 503 });
     await assert.rejects(service.register({ challengeId: submitted.messageId, code: submitted.code, password: 'isolated-registration-password-2026' }), { status: 403 });

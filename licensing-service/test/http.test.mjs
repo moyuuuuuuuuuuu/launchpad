@@ -1,3 +1,4 @@
+import { testDatabase, testSql } from './mysql-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile, chmod } from 'node:fs/promises';
@@ -16,7 +17,7 @@ async function temporary(fn, options = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'launchpad-licensing-http-')), mail = []; let app, clock = Date.parse('2027-01-10T00:00:00.000Z');
   const start = async () => {
     if (app) await app.close();
-    const service = await createLicensingService({ dataDir: dir, privateKey: signing.privateKey, keyId: 'test', authPepper: 'isolated-server-secret-not-production', issuer: 'https://license.example.test',
+    const service = await createLicensingService({ database: testDatabase(dir), dataDir: dir, privateKey: signing.privateKey, keyId: 'test', authPepper: 'isolated-server-secret-not-production', issuer: 'https://license.example.test',
       releases: [{ version: '1.0.0', channel: 'stable', releasedAt: '2027-01-01T00:00:00.000Z' }], now: () => clock, deliverCode: async value => mail.push(value) });
     app = createLicensingHttpServer({ service, ...options }); const address = await app.listen();
     return 'http://127.0.0.1:' + address.port;
@@ -36,7 +37,7 @@ async function temporary(fn, options = {}) {
   finally { await app.close(); await rm(dir, { recursive: true, force: true }); }
 }
 
-test('customer HTTP flow registers, proves a trial device, releases it and receives a signed revocation on proof refresh', async () => temporary(async x => {
+test('customer HTTP flow registers, proves a trial device, releases it and receives a signed revocation on proof refresh', async () => (await temporary(async x => {
   const created = await x.register(), token = created.session.token, keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }), publicKey = keys.publicKey.export({ format: 'jwk' });
   const challenge = await x.request('/v1/devices/challenge', { method: 'POST', token, input: { action: 'trial', publicKey } }); assert.equal(challenge.status, 200);
   const signature = sign('sha256', proofBytes(challenge.value), { key: keys.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
@@ -50,18 +51,18 @@ test('customer HTTP flow registers, proves a trial device, releases it and recei
   assert.equal(result.status, 200); assert.equal(result.value.status, 'revoked'); assert(!JSON.stringify(result.value).includes(created.account.email));
   assert.equal((await x.request('/v1/auth/logout', { method: 'POST', token, input: {} })).status, 200);
   assert.equal((await x.request('/v1/account', { token })).status, 401);
-}));
+})));
 
-test('account export requires bearer authentication, is read only and cannot select another account',async()=>temporary(async x=>{
+test('account export requires bearer authentication, is read only and cannot select another account',async()=>(await temporary(async x=>{
  const a=await x.register(),b=await x.register();assert.equal((await x.request('/v1/account/export')).status,401);
- const result=await x.request('/v1/account/export',{token:a.session.token});assert.equal(result.status,200);assert.equal(result.headers.get('cache-control'),'no-store');assert.equal(result.value.account.id,a.account.id);assert(!JSON.stringify(result.value).includes(b.account.email));
+ const result=await x.request('/v1/account/export',{token:a.session.token});assert.equal(result.status,200);assert.equal((await result.headers.get('cache-control')),'no-store');assert.equal(result.value.account.id,a.account.id);assert(!JSON.stringify(result.value).includes(b.account.email));
  assert.equal((await x.request('/v1/account/export?accountId='+b.account.id,{token:a.session.token})).status,400);
  assert.equal((await x.request('/v1/account/export',{method:'POST',token:a.session.token,input:{accountId:b.account.id}})).status,404);
  assert.equal((await x.request('/v1/account/export',{token:a.session.token,headers:{Origin:'https://evil.example.test'}})).status,403);
  assert.equal((await x.request('/v1/metadata')).value.paymentsEnabled,false);
-}));
+})));
 
-test('billing, refunds, signing and administrator method names are never customer HTTP routes', async () => temporary(async x => {
+test('billing, refunds, signing and administrator method names are never customer HTTP routes', async () => (await temporary(async x => {
   const created = await x.register();
   for (const name of ['adminOverview','adminSearch','adminAccountDetail','adminSetAccountState','adminReleaseDevice','grantManualSubscription','revokeManualSubscription','inspectManualSubscriptions','grant','revoke','billing', 'payment', 'refund', 'issue', 'admin', 'applyVerifiedPayment', 'applyVerifiedRefund', 'preparePricedPurchaseOrder', 'preparePurchaseOrder', 'getPurchaseOrder', 'settleVerifiedPurchaseOrder', 'closeVerifiedPurchaseOrder', 'acceptVerifiedPaymentNotification', 'getPaymentNotification', 'listPaymentNotifications', 'paymentNotificationSummary', 'processPaymentNotifications', 'retryPaymentNotification', 'setAccountState', 'close', '__proto__']) {
     const response = await x.request('/v1/' + name, { method: 'POST', token: created.session.token, input: { accountId: created.account.id } }); assert.equal(response.status, 404, name);
@@ -69,11 +70,11 @@ test('billing, refunds, signing and administrator method names are never custome
   }
   assert.equal((await x.request('/v1/account', { token: created.session.token })).value.entitlement.access, 'free');
   assert.equal((await x.request('/v1/metadata')).value.paymentsEnabled, false);
-}));
+})));
 
-test('origin and Host checks reject untrusted pages; sessions are accepted only in explicit Bearer headers', async () => temporary(async x => {
-  const good = await x.request('/v1/metadata', { headers: { Origin: 'https://account.example.test' } }); assert.equal(good.status, 200); assert.equal(good.headers.get('access-control-allow-origin'), 'https://account.example.test');
-  assert.equal(good.headers.get('cache-control'), 'no-store'); assert.equal(good.headers.get('x-content-type-options'), 'nosniff');
+test('origin and Host checks reject untrusted pages; sessions are accepted only in explicit Bearer headers', async () => (await temporary(async x => {
+  const good = await x.request('/v1/metadata', { headers: { Origin: 'https://account.example.test' } }); assert.equal(good.status, 200); assert.equal((await good.headers.get('access-control-allow-origin')), 'https://account.example.test');
+  assert.equal((await good.headers.get('cache-control')), 'no-store'); assert.equal((await good.headers.get('x-content-type-options')), 'nosniff');
   for (const Origin of ['null', 'https://evil.example.test']) assert.equal((await x.request('/v1/metadata', { headers: { Origin } })).status, 403);
   assert.equal(await x.rawRequest('/v1/metadata', { Host: 'evil.example.test' }), 421);
   assert.equal(await x.rawRequest('/v1/metadata', { Origin: ['https://account.example.test', 'https://account.example.test'] }), 400);
@@ -81,27 +82,27 @@ test('origin and Host checks reject untrusted pages; sessions are accepted only 
   assert.equal((await x.request('/v1/account', { headers: { Cookie: 'session=' + 'A'.repeat(43) } })).status, 401);
   assert.equal((await x.request('/v1/account', { headers: { Authorization: 'Basic fake' } })).status, 401);
   assert.equal((await x.request('/v1/metadata', { method: 'OPTIONS', headers: { Origin: 'https://account.example.test' } })).status, 204);
-}, { allowedOrigins: ['https://account.example.test'] }));
+}, { allowedOrigins: ['https://account.example.test'] })));
 
-test('JSON boundaries reject unknown fields, malformed roots, unsupported encoding and excessive bodies', async () => temporary(async x => {
+test('JSON boundaries reject unknown fields, malformed roots, unsupported encoding and excessive bodies', async () => (await temporary(async x => {
   for (const raw of ['{', 'null', '[]', '"text"']) assert.equal((await x.request('/v1/auth/login', { method: 'POST', raw })).status, 400);
   assert.equal((await x.request('/v1/auth/login', { method: 'POST', input: { email: 'a@example.test', password, paid: true } })).status, 400);
   assert.equal((await x.request('/v1/auth/login', { method: 'POST', raw: 'x'.repeat(17000) })).status, 413);
   assert.equal((await x.request('/v1/auth/login', { method: 'POST', raw: '{}', headers: { 'Content-Type': 'text/plain' } })).status, 415);
   assert.equal((await x.request('/v1/auth/login', { method: 'POST', raw: '{}', headers: { 'Content-Encoding': 'gzip' } })).status, 415);
-}));
+})));
 
-test('IP throttles persist across restart and spoofed forwarding headers are ignored without trusted proxy mode', async () => temporary(async x => {
+test('IP throttles persist across restart and spoofed forwarding headers are ignored without trusted proxy mode', async () => (await temporary(async x => {
   for (let index = 0; index < 30; index++) assert.notEqual((await x.request('/v1/auth/login', { method: 'POST', input: {}, headers: { 'X-Forwarded-For': '203.0.113.' + index } })).status, 429);
-  await x.restart(); const blocked = await x.request('/v1/auth/login', { method: 'POST', input: {} }); assert.equal(blocked.status, 429); assert.equal(blocked.headers.get('retry-after'), '60');
+  await x.restart(); const blocked = await x.request('/v1/auth/login', { method: 'POST', input: {} }); assert.equal(blocked.status, 429); assert.equal((await blocked.headers.get('retry-after')), '60');
   x.advance(60001); assert.equal((await x.request('/v1/auth/login', { method: 'POST', input: {} })).status, 400);
-}));
+})));
 
-test('trusted loopback proxy requires one overwritten, valid client address', async () => temporary(async x => {
+test('trusted loopback proxy requires one overwritten, valid client address', async () => (await temporary(async x => {
   assert.equal((await x.request('/healthz')).status, 400);
   assert.equal((await x.request('/healthz', { headers: { 'X-Forwarded-For': '203.0.113.1, 127.0.0.1' } })).status, 400);
   assert.equal((await x.request('/healthz', { headers: { 'X-Forwarded-For': '203.0.113.1' } })).status, 200);
-}, { trustProxy: true }));
+}, { trustProxy: true })));
 
 test('public service origin requires HTTPS; HTTP is explicit and loopback-only', () => {
   assert.equal(serviceOrigin('https://license.example.test').origin, 'https://license.example.test');
@@ -112,8 +113,8 @@ test('public service origin requires HTTPS; HTTP is explicit and loopback-only',
 test('deployment config refuses insecure secrets and fictional production releases; real startup closes and releases its data directory', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'launchpad-licensing-config-')); let app;
   try {
-    const probe = createServer(); await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve)); const port = probe.address().port; await new Promise(resolve => probe.close(resolve));
-    const config = { mode: 'development', issuer: 'http://127.0.0.1:' + port, port, dataDir: './data', keyId: 'isolated', privateKeyFile: './signing.pem', authPepperFile: './pepper', releasesFile: './releases.json' };
+    const probe = createServer(); await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve)); const port = probe.address().port; await new Promise(async resolve => (await probe.close(resolve)));
+    const config = { database: testDatabase(path.join(dir,'data')), mode: 'development', issuer: 'http://127.0.0.1:' + port, port, dataDir: './data', keyId: 'isolated', privateKeyFile: './signing.pem', authPepperFile: './pepper', releasesFile: './releases.json' };
     const filename = path.join(dir, 'service.json'), save = () => writeFile(filename, JSON.stringify(config));
     await writeFile(path.join(dir, 'signing.pem'), signing.privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600 });
     await writeFile(path.join(dir, 'pepper'), randomBytes(32).toString('base64url'), { mode: 0o600 }); await writeFile(path.join(dir, 'releases.json'), '[]'); await save();

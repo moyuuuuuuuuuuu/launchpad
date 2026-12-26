@@ -1,10 +1,18 @@
 {
   "schema": 1,
   "nodeVersion": "24.23.0",
-  "databaseSchema": 5,
+  "databaseSchema": 1,
   "images": {
-    "node": {"repository":"library/node","tag":"24.23.0-bookworm-slim","digest":"sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f"},
-    "edge": {"repository":"library/nginx","tag":"stable-alpine","digest":"sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3"}
+    "node": {
+      "repository": "library/node",
+      "tag": "24.23.0-bookworm-slim",
+      "digest": "sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f"
+    },
+    "edge": {
+      "repository": "library/nginx",
+      "tag": "stable-alpine",
+      "digest": "sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3"
+    }
   },
   "downloads": {
     "darwin-arm64": {
@@ -19,5 +27,6 @@
       "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-arm64.tar.xz",
       "sha256": "2887a787e600588c0bac69748f8544b5627aff1e6957634225e6f59940297d7b"
     }
-  }
+  },
+  "databaseEngine": "mysql"
 }

@@ -1,6 +1,8 @@
 import { readFile, lstat } from 'node:fs/promises';
 import { createPrivateKey } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import { openLicensingDatabase } from './database.mjs';
+import { MYSQL_SCHEMA } from './mysql-schema.mjs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { realpathSync } from 'node:fs';
@@ -17,7 +19,7 @@ export async function inspectServiceDeployment(filename,{requireProduction=false
   const issues=[],notes=['PAYMENTS_NOT_CONNECTED'],result={schema:1,ok:false,nodeVersion:process.versions.node,expectedNodeVersion:null,mode:'unknown',database:null,mailConfigured:false,releaseCatalogConfigured:false,paymentsEnabled:false,commercialReady:false,issues,notes};
   const issue=(code,message)=>issues.push({code,message});
   let policy;
-  try{policy=JSON.parse(await readFile(path.join(root,'deploy/licensing/runtime.json'),'utf8'));if(policy.schema!==1||typeof policy.nodeVersion!=='string'||policy.databaseSchema!==5)throw 0;result.expectedNodeVersion=policy.nodeVersion;}
+  try{policy=JSON.parse(await readFile(path.join(root,'deploy/licensing/runtime.json'),'utf8'));if(policy.schema!==1||typeof policy.nodeVersion!=='string'||policy.databaseSchema!==1)throw 0;result.expectedNodeVersion=policy.nodeVersion;}
   catch{issue('RUNTIME_POLICY','缺少匹配的运行时规则');return result;}
   if(Number(process.versions.node.split('.')[0])<24){issue('NODE_VERSION','授权服务需要 Node 24 或以上');return result;}
   if(bundleRoot){try{await verifyLicensingBundle(bundleRoot);}catch{issue('BUNDLE_INTEGRITY','部署包缺失、变更或含有额外文件');return result;}}
@@ -46,35 +48,32 @@ export async function inspectServiceDeployment(filename,{requireProduction=false
     if(raw.releaseDistribution?.catalogFile)external.push(path.resolve(base,raw.releaseDistribution.catalogFile));
     if(external.some(value=>within(path.resolve(bundleRoot),value)))issue('MUTABLE_BUNDLE','配置、密钥、版本目录和数据应放在部署包外');
   }
-  try{
-    const directory=await lstat(config.service.dataDir);
-    if(!directory.isDirectory()||directory.isSymbolicLink())throw 0;
-    if(process.platform!=='win32'&&(directory.mode&0o077))issue('DATA_PERMISSIONS','已有数据目录应仅服务用户可访问');
-  }catch(error){
-    if(error?.code==='ENOENT'){result.database={exists:false,schema:null,willMigrate:false};result.ok=issues.length===0;return result;}
-    issue('DATA_DIRECTORY','已有数据目录类型或访问权限无效');return result;
-  }
-  const database=path.join(config.service.dataDir,'licensing.sqlite');let db;
-  try{
-    const file=await lstat(database);if(!file.isFile()||file.isSymbolicLink())throw 0;
-    if(process.platform!=='win32'&&(file.mode&0o077))issue('DATABASE_PERMISSIONS','数据库应仅服务用户可访问');
-    db=new DatabaseSync(database,{readOnly:true,allowExtension:false});db.exec('BEGIN');
-    const version=db.prepare('PRAGMA user_version').get().user_version;
-    result.database={exists:true,schema:version,willMigrate:version<policy.databaseSchema};
-    if(![1,2,3,4,5].includes(version))issue('DATABASE_SCHEMA','已有数据库版本不受支持，请保留原文件并使用匹配版本');
-    else{
-      const names=['meta','accounts','periods','billing_events',...(version>=2?['device_revocations']:[]),...(version>=3?['purchase_orders']:[]),...(version>=4?['payment_notifications']:[]),...(version>=5?['manual_subscriptions']:[])];
-      if(names.some(name=>!db.prepare('SELECT name FROM sqlite_schema WHERE type=\'table\' AND name=?').get(name))||db.prepare('PRAGMA integrity_check').all().some(row=>row.integrity_check!=='ok')||db.prepare('PRAGMA foreign_key_check').all().length)issue('DATABASE_INTEGRITY','数据库完整性或关键记录未通过检查');
-      const clock=db.prepare("SELECT value FROM meta WHERE key='clock'").get()?.value;
-      if(typeof clock!=='string'||!/^\d+$/.test(clock)||!Number.isSafeInteger(Number(clock)))issue('DATABASE_CLOCK','数据库时间记录无效');
-      else if(production&&Number(clock)>Date.now()+300000)issue('CLOCK_AHEAD','已有财务时间晚于系统时间，请先核对时钟');
-      if(version<policy.databaseSchema)notes.push('BACKUP_BEFORE_SCHEMA_MIGRATION');
+  try {
+    const directory = await lstat(config.service.dataDir);
+    if (!directory.isDirectory() || directory.isSymbolicLink()) throw new Error('directory');
+    if (process.platform !== 'win32' && (directory.mode & 0o077)) issue('DATA_PERMISSIONS', '已有运行数据目录应仅服务用户可访问');
+  } catch (error) { if (error.code !== 'ENOENT') { issue('DATA_DIRECTORY', '运行数据目录类型或权限无效'); return result; } }
+  let store;
+  try {
+    store = await openLicensingDatabase(config.service.database, Date.now, { migrate: false });
+    const table = await store.db.prepare('SELECT TABLE_NAME n FROM information_schema.tables WHERE TABLE_SCHEMA=? AND TABLE_NAME=?').get(config.service.database.database, (config.service.database.tablePrefix ?? 'licensing_') + 'schema_migrations');
+    result.database = { engine: 'mysql', exists: !!table, schema: null, willMigrate: !table };
+    if (table) {
+      const versions = await store.db.prepare('SELECT version,checksum FROM licensing_schema_migrations ORDER BY version').all();
+      const checksum = createHash('sha256').update(MYSQL_SCHEMA.join('\n')).digest('hex');
+      if (versions.length && (versions.length !== 1 || versions[0].version !== 1 || versions[0].checksum !== checksum)) issue('DATABASE_SCHEMA', 'MySQL 业务迁移版本或校验值不匹配');
+      else if (!versions.length) result.database.willMigrate = true;
+      else {
+        result.database.schema = 1;
+        const clock = (await store.db.prepare("SELECT value FROM licensing_meta WHERE meta_key='clock'").get())?.value;
+        if (typeof clock !== 'string' || !/^\d+$/.test(clock) || !Number.isSafeInteger(Number(clock))) issue('DATABASE_CLOCK', 'MySQL 业务时间记录无效');
+        else if (production && Number(clock) > Date.now() + 300000) issue('CLOCK_AHEAD', '已有财务时间晚于系统时间，请先核对时钟');
+      }
     }
-    db.exec('COMMIT');
-  }catch(error){
-    if(error?.code==='ENOENT')result.database={exists:false,schema:null,willMigrate:false};
-    else issue('DATABASE_READ','已有数据库无法只读核查，原记录未改动');
-  }finally{if(db){try{db.exec('ROLLBACK');}catch{}db.close();}}
+    const legacy = await lstat(path.join(config.service.dataDir, 'licensing.sqlite')).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    if (legacy && (!table || result.database.schema !== 1 || !(await store.db.prepare("SELECT value FROM licensing_meta WHERE meta_key='sqlite-import-v1'").get()))) issue('SQLITE_IMPORT_REQUIRED', '发现旧 SQLite 数据，必须先停服务并导入 MySQL，禁止启动空业务库');
+  } catch { issue('DATABASE_READ', 'MySQL 无法只读核查，请核对数据库连接和匹配版本'); }
+  finally { await store?.close(); }
   result.ok=issues.length===0;return result;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1])).href){

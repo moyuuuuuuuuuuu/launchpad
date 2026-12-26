@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Exception event v1.0",
+  "description": "Single-project exception ingestion contract. Project and environment are assigned by the receiver deployment; optional legacy fields must match. Semantic, privacy, timestamp-window and byte-limit checks are additionally required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "occurred_at", "release", "source", "category", "severity", "error"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "event_id": { "type": "string", "format": "uuid", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" },
+    "occurred_at": { "type": "string", "format": "date-time", "maxLength": 32, "pattern": "Z$" },
+    "app_id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$" },
+    "environment": { "enum": ["production", "staging", "development", "test"] },
+    "release": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[A-Za-z0-9][A-Za-z0-9._+/-]*$" },
+    "source": { "enum": ["browser", "server", "worker", "host"] },
+    "category": { "enum": ["business", "logic", "third_party", "system", "unknown"] },
+    "severity": { "enum": ["warning", "error", "fatal"] },
+    "runtime": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "trace_id": { "$ref": "#/$defs/correlationId" },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "type", "message"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,99}$" },
+        "type": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "frames": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["module"],
+            "properties": {
+              "module": { "type": "string", "minLength": 1, "maxLength": 240, "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_@.+/-]+$" },
+              "function": { "type": "string", "minLength": 1, "maxLength": 160 },
+              "line": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+              "column": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+            }
+          }
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request_id"],
+      "properties": {
+        "request_id": { "$ref": "#/$defs/correlationId" },
+        "method": { "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"] },
+        "route": { "type": "string", "minLength": 1, "maxLength": 240, "pattern": "^/[^?#\\s]*$" },
+        "status_code": { "type": "integer", "minimum": 100, "maximum": 599 }
+      }
+    },
+    "context": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,39}$" },
+      "additionalProperties": { "oneOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }, { "type": "boolean" }, { "type": "null" }] }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "source": { "const": "browser" } }, "required": ["source"] },
+      "then": { "properties": { "severity": { "enum": ["warning", "error"] } } }
+    }
+  ],
+  "$defs": {
+    "correlationId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" }
+  }
+}

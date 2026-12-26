@@ -1,0 +1,12 @@
+import { createApp } from 'vue';
+import { createPinia } from 'pinia';
+import ElementPlus from 'element-plus';
+import App from './App.vue';
+import { router } from './router';
+import { installExceptionCapture } from './exception-capture';
+import './assets/styles/theme.css';
+import './assets/styles/index.scss';
+import './assets/styles/foundation.scss';
+const app = createApp(App);
+installExceptionCapture(app, router);
+app.use(createPinia()).use(router).use(ElementPlus).mount('#app');

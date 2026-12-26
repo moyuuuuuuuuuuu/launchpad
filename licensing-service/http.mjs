@@ -72,18 +72,18 @@ export function createLicensingHttpServer({ service, issuer = service.metadata()
       const raw = request.url || '';
       if (!raw.startsWith('/') || raw.startsWith('//') || raw.includes('#') || raw.includes('?')) throw error('请求路径无效，请勿在地址中传入凭据');
       if (request.method === 'OPTIONS') {
-        service.checkRequestRate(address); response.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+        await service.checkRequestRate(address); response.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
         response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type'); send(204, null); return;
       }
-      service.checkRequestRate(address, request.method === 'POST' && raw.startsWith('/v1/auth/'));
+      await service.checkRequestRate(address, request.method === 'POST' && raw.startsWith('/v1/auth/'));
       const method = request.method, auth = () => session(request);
       let result;
       if (method === 'GET' && raw === '/healthz') result = { ok: true };
       else if (method === 'GET' && raw === '/v1/metadata') result = service.metadata();
       else if (method === 'GET' && raw === '/v1/releases') result = releaseDistribution?releaseDistribution.read():{configured:false,catalog:null};
-      else if (method === 'GET' && raw === '/v1/account') result = service.getAccount(auth());
-      else if (method === 'GET' && raw === '/v1/account/export') result = service.exportAccount(auth());
-      else if (method === 'DELETE' && /^\/v1\/devices\/d_[a-f0-9]{64}$/.test(raw)) result = service.releaseDevice(raw.slice('/v1/devices/'.length), auth());
+      else if (method === 'GET' && raw === '/v1/account') result = await service.getAccount(auth());
+      else if (method === 'GET' && raw === '/v1/account/export') result = await service.exportAccount(auth());
+      else if (method === 'DELETE' && /^\/v1\/devices\/d_[a-f0-9]{64}$/.test(raw)) result = await service.releaseDevice(raw.slice('/v1/devices/'.length), auth());
       else if (method === 'POST') {
         // Dispatch explicit names before reading any body; internal service methods are unreachable.
         const routes = {
