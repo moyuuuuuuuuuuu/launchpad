@@ -9,13 +9,14 @@ import { realpathSync } from 'node:fs';
 import { loadServiceConfig } from './config.mjs';
 import { calculateSubscription } from '../agent/subscription-policy.mjs';
 import { verifyLicensingBundle } from './bundle-integrity.mjs';
+import { createManagedMailDelivery } from './managed-mail.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const within=(parent,value)=>{const relative=path.relative(parent,value);return relative===''||!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative);};
 const placeholder=hostname=>hostname==='localhost'||hostname.endsWith('.localhost')||/\.(?:test|invalid|example)$/.test(hostname)||['example.com','example.net','example.org'].some(value=>hostname===value||hostname.endsWith('.'+value));
 
 /** Local, read-only startup checks. This does not verify sales, DNS, TLS, mail delivery or production readiness. */
-export async function inspectServiceDeployment(filename,{requireProduction=false,bundleRoot}={}) {
+export async function inspectServiceDeployment(filename,{requireProduction=false,bundleRoot,env=process.env}={}) {
   const issues=[],notes=['PAYMENTS_NOT_CONNECTED'],result={schema:1,ok:false,nodeVersion:process.versions.node,expectedNodeVersion:null,mode:'unknown',database:null,mailConfigured:false,releaseCatalogConfigured:false,paymentsEnabled:false,commercialReady:false,issues,notes};
   const issue=(code,message)=>issues.push({code,message});
   let policy;
@@ -25,7 +26,7 @@ export async function inspectServiceDeployment(filename,{requireProduction=false
   if(bundleRoot){try{await verifyLicensingBundle(bundleRoot);}catch{issue('BUNDLE_INTEGRITY','部署包缺失、变更或含有额外文件');return result;}}
   let config,raw;
   try{
-    config=await loadServiceConfig(filename);
+    config=await loadServiceConfig(filename,{env});
     raw=JSON.parse(await readFile(path.resolve(filename),'utf8'));
     const key=createPrivateKey(config.service.privateKey);
     if(key.asymmetricKeyType!=='ec'||key.asymmetricKeyDetails?.namedCurve!=='prime256v1'||typeof config.service.keyId!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(config.service.keyId))throw 0;
@@ -37,7 +38,6 @@ export async function inspectServiceDeployment(filename,{requireProduction=false
     if(process.versions.node!==policy.nodeVersion)issue('RUNTIME_PIN','请使用部署规则固定的 Node 版本并完成回归');
     if(placeholder(new URL(config.service.issuer).hostname))issue('ISSUER_PLACEHOLDER','生产身份仍是占位域名');
   }else if(process.versions.node!==policy.nodeVersion)notes.push('RUNTIME_DIFFERS_FROM_PIN');
-  if(!result.mailConfigured)notes.push('MAIL_NOT_CONFIGURED');
   if(!result.releaseCatalogConfigured)notes.push('RELEASE_CATALOG_NOT_CONFIGURED');
   if(!config.service.pricing)notes.push('PRICING_NOT_CONFIGURED');
   if(bundleRoot){
@@ -56,6 +56,14 @@ export async function inspectServiceDeployment(filename,{requireProduction=false
   let store;
   try {
     store = await openLicensingDatabase(config.service.database, Date.now, { migrate: false });
+    if(config.service.managedMail){
+      notes.push('MAIL_SOURCE_MANAGEMENT');
+      const adminTable=await store.db.prepare("SELECT TABLE_NAME n FROM information_schema.tables WHERE TABLE_SCHEMA=? AND TABLE_NAME='admin_integrations'").get(config.service.database.database);
+      if(adminTable){
+        try{result.mailConfigured=await createManagedMailDelivery({key:config.service.managedMail.key,readSettings:()=>store.db.prepare("SELECT enabled,config_json,secrets_json FROM admin_integrations WHERE kind='mail'").get()}).configured();}
+        catch{issue('MAIL_CONFIG','后台邮件配置或加密凭据未通过检查');}
+      }else notes.push('MANAGEMENT_MAIL_NOT_INITIALIZED');
+    }
     const table = await store.db.prepare('SELECT TABLE_NAME n FROM information_schema.tables WHERE TABLE_SCHEMA=? AND TABLE_NAME=?').get(config.service.database.database, (config.service.database.tablePrefix ?? 'licensing_') + 'schema_migrations');
     result.database = { engine: 'mysql', exists: !!table, schema: null, willMigrate: !table };
     if (table) {
@@ -74,6 +82,7 @@ export async function inspectServiceDeployment(filename,{requireProduction=false
     if (legacy && (!table || result.database.schema !== 1 || !(await store.db.prepare("SELECT value FROM licensing_meta WHERE meta_key='sqlite-import-v1'").get()))) issue('SQLITE_IMPORT_REQUIRED', '发现旧 SQLite 数据，必须先停服务并导入 MySQL，禁止启动空业务库');
   } catch { issue('DATABASE_READ', 'MySQL 无法只读核查，请核对数据库连接和匹配版本'); }
   finally { await store?.close(); }
+  if(!result.mailConfigured)notes.push('MAIL_NOT_CONFIGURED');
   result.ok=issues.length===0;return result;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1])).href){

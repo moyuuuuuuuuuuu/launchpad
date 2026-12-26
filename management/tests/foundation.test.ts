@@ -1,5 +1,6 @@
 import { before, after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import { createDb, migrate, rows, exec } from '../apps/server/src/db.js';
 import { initialize } from '../apps/server/src/foundation.js';
@@ -55,7 +56,7 @@ before(async () => {
   const [rolledBack]=await rows<{total:number}>(db,'SELECT COUNT(*) total FROM admin_users');assert.equal(rolledBack.total,0);
   const [seedCount]=await rows<{total:number}>(db,'SELECT COUNT(*) total FROM admin_menus');assert.equal(seedCount.total,3);
   await exec(db,"UPDATE admin_menus SET permission_code='integrations.read' WHERE component='integrations'");
-  await initialize(db, config);
+  await initialize(db, { ...config, SESSION_HOURS: 6 });
   const [pages]=await rows<{total:number}>(db,"SELECT COUNT(*) total FROM admin_menus WHERE kind='page'");assert.equal(pages.total,17);
   app = await createApp(db, config, { logger: false, serveWeb: true }); await app.ready();
 });
@@ -65,7 +66,8 @@ describe('通用后台真实 MySQL 集成', { concurrency: false }, () => {
   it('全新库完整迁移后初始化复用三项预置菜单，17页完整且归属正确', async () => {
     const menus=await rows<{component:string;parent:string|null}>(db,"SELECT m.component,p.path AS parent FROM admin_menus m LEFT JOIN admin_menus p ON p.id=m.parent_id WHERE m.component IN ('statistics','integrations','exceptions') ORDER BY m.component");
     assert.deepEqual(menus,[{component:'exceptions',parent:'/audit'},{component:'integrations',parent:'/system'},{component:'statistics',parent:null}]);
-    const [migrations]=await rows<{total:number}>(db,'SELECT COUNT(*) total FROM admin_schema_migrations');assert.equal(migrations.total,10);
+    const migrationFiles=(await readdir(new URL('../apps/server/migrations/',import.meta.url))).filter(name=>name.endsWith('.sql')).sort();
+    const migrations=await rows<{name:string}>(db,'SELECT name FROM admin_schema_migrations ORDER BY name');assert.deepEqual(migrations.map(row=>row.name),migrationFiles);
     const [admins]=await rows<{total:number}>(db,'SELECT COUNT(*) total FROM admin_users');assert.equal(admins.total,1);
   });
   it('未登录接口拒绝访问，写请求拒绝跨站形式，缺失API不返回页面', async () => {
@@ -91,6 +93,52 @@ describe('通用后台真实 MySQL 集成', { concurrency: false }, () => {
     const [countAfter] = await rows<{ total: number }>(db, 'SELECT COUNT(*) AS total FROM admin_menus'); assert.equal(countAfter.total, countBefore.total);
     assert.equal((await call('GET', '/api/settings')).json().data.site_name, '幂等验收');
     const valid = await login(config.ADMIN_USERNAME, config.ADMIN_PASSWORD!); await call('POST', '/api/auth/logout', {}, valid);
+  });
+  it('登录有效期首次继承部署值，重启不覆盖；已用后台升级时也能导入', async () => {
+    assert.equal((await call('GET','/api/settings/session')).statusCode,200);
+    assert.equal((await call('GET','/api/settings/session')).json().data.session_hours,6);
+    await initialize(db,{...config,SESSION_HOURS:12});
+    assert.equal((await call('GET','/api/settings/session')).json().data.session_hours,6);
+    await exec(db,'DELETE FROM admin_session_settings WHERE id=1');
+    await initialize(db,{...config,SESSION_HOURS:5});
+    assert.equal((await call('GET','/api/settings/session')).json().data.session_hours,5);
+    assert.equal((await call('GET','/api/auth/me')).json().data.username,config.ADMIN_USERNAME);
+    assert.equal((await call('PUT','/api/settings/session',{session_hours:6})).statusCode,200);
+    const publicInfo=(await call('GET','/api/public/settings',undefined,'')).json().data;
+    assert.deepEqual(Object.keys(publicInfo).sort(),['admin_title','logo_data','site_name']);
+  });
+  it('保存登录有效期后新登录的Cookie与数据库到期一致，已有会话不延长或缩短', async () => {
+    const current=(await call('GET','/api/auth/me')).json().data;
+    const [original]=await rows<{expires_at:string}>(db,'SELECT expires_at FROM admin_sessions WHERE id=?',[current.session_id]);
+    const credentials:string[]=[];
+    try {
+      for(const [hours,ip] of [[3,'127.0.0.77'],[1,'127.0.0.78']] as const){
+        const updated=await call('PUT','/api/settings/session',{session_hours:hours});assert.equal(updated.statusCode,200,updated.body);
+        const started=Date.now();
+        const login=await app.inject({method:'POST',url:'/api/auth/login',remoteAddress:ip,headers:{'content-type':'application/json','x-admin-request':'1'},payload:{username:config.ADMIN_USERNAME,password:config.ADMIN_PASSWORD}});
+        const completed=Date.now();
+        assert.equal(login.statusCode,200,login.body);const header=String(login.headers['set-cookie']);assert.match(header,new RegExp(`Max-Age=${hours*3600}(?:;|$)`));
+        const credential=header.split(';')[0];credentials.push(credential);
+        const me=(await call('GET','/api/auth/me',undefined,credential)).json().data;
+        const [expires]=await rows<{expires:number}>(db,'SELECT UNIX_TIMESTAMP(expires_at)*1000 expires FROM admin_sessions WHERE id=?',[me.session_id]);
+        // The stored DATETIME has whole-second precision; bound it by the real request window.
+        assert.ok(Number(expires.expires)>=started+hours*3600000-1000&&Number(expires.expires)<=completed+hours*3600000+1000);
+      }
+      const [unchanged]=await rows<{expires_at:string}>(db,'SELECT expires_at FROM admin_sessions WHERE id=?',[current.session_id]);assert.equal(unchanged.expires_at,original.expires_at);
+      assert.equal((await call('GET','/api/auth/me',undefined,credentials[0])).statusCode,200);
+      const audit=await rows(db,"SELECT target FROM admin_operation_logs WHERE action='更新登录有效期' AND status_code=200");assert.ok(audit.length>=3);
+    }finally{await call('PUT','/api/settings/session',{session_hours:6});for(const credential of credentials)await call('POST','/api/auth/logout',{},credential);}
+  });
+  it('登录有效期配置校验范围和权限，拒绝未登录及只读账号写入', async () => {
+    assert.equal((await call('GET','/api/settings/session',undefined,'')).statusCode,401);
+    assert.equal((await call('PUT','/api/settings/session',{session_hours:1},'')).statusCode,401);
+    for(const value of [0,73,1.5,'6',null])assert.equal((await call('PUT','/api/settings/session',{session_hours:value})).statusCode,400);
+    assert.equal((await call('PUT','/api/settings/session',{session_hours:6,DB_PASSWORD:'unexpected'})).statusCode,400);
+    const role=await createRole('登录设置只读',['settings.read']);await createAdmin('session_reader',role);
+    const login=await app.inject({method:'POST',url:'/api/auth/login',remoteAddress:'127.0.0.79',headers:{'content-type':'application/json','x-admin-request':'1'},payload:{username:'session_reader',password:readerPassword}});assert.equal(login.statusCode,200);
+    const readonly=String(login.headers['set-cookie']).split(';')[0];
+    try{assert.equal((await call('GET','/api/settings/session',undefined,readonly)).json().data.session_hours,6);assert.equal((await call('PUT','/api/settings/session',{session_hours:12},readonly)).statusCode,403);}finally{await call('POST','/api/auth/logout',{},readonly);}
+    assert.equal((await call('GET','/api/settings/session')).json().data.session_hours,6);
   });
   it('管理员和角色增改查，普通账号只能访问已授权接口', async () => {
     roleId = await createRole('验收只读角色', ['admins.read']); readerId = await createAdmin('accept_reader', roleId); reader = await login('accept_reader', readerPassword);

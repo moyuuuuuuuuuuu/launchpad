@@ -1,5 +1,5 @@
 <template>
-  <PageHeading title="基础设置" description="设置网站标识，让后台拥有自己的名称和外观。" />
+  <PageHeading title="基础设置" description="管理网站信息、登录有效期和订阅价格。" />
   <section class="page-panel settings-panel" v-loading="loading"><div class="settings-heading"><h2>网站信息</h2><p>这些信息会显示在登录页、导航栏和浏览器标签页。</p></div>
     <ElForm ref="formRef" :model="form" label-position="top" class="settings-form" :disabled="!auth.can('settings.write')" @submit.prevent="save">
       <ElFormItem label="网站名称" prop="site_name" :rules="[{ required: true, message: '请输入网站名称' }]"><ElInput v-model="form.site_name" maxlength="50" placeholder="例如 My Project" /><div class="form-hint">用于导航栏和登录页的品牌名称。</div></ElFormItem>
@@ -8,11 +8,13 @@
       <div class="settings-save"><ElButton v-if="auth.can('settings.write')" type="primary" :loading="saving" native-type="submit">保存设置</ElButton></div>
     </ElForm>
   </section>
+  <SessionSettings />
   <BusinessSettings />
 </template>
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'; import { ElMessage, type FormInstance } from 'element-plus'; import { Grid, Upload } from '@element-plus/icons-vue'; import PageHeading from '@/components/PageHeading.vue'; import { useAuth } from '@/store/auth'; import { api } from '@/api'; import type { Settings } from '@/types';
 import BusinessSettings from '@/components/BusinessSettings.vue';
+import SessionSettings from '@/components/SessionSettings.vue';
 const auth = useAuth(); const loading = ref(true); const saving = ref(false); const formRef = ref<FormInstance>(); const fileRef = ref<HTMLInputElement>(); const form = reactive<Settings>({ site_name: '', admin_title: '', logo_data: '' });
 onMounted(async () => { try { Object.assign(form, await api<Settings>('/settings')); } catch { /* 请求层已提示 */ } finally { loading.value = false; } });
 function chooseLogo(event: Event) { const input = event.target as HTMLInputElement; const file = input.files?.[0]; input.value = ''; if (!file) return; if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 256 * 1024) { ElMessage.error('请选择256KB以内的PNG、JPEG或WebP图片'); return; } const reader = new FileReader(); reader.onload = () => { form.logo_data = String(reader.result); }; reader.onerror = () => ElMessage.error('图片读取失败'); reader.readAsDataURL(file); }

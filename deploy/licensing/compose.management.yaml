@@ -1,7 +1,13 @@
 # Overlay on compose.staging.yaml. Keep its project name, original config and data volumes.
 services:
+  init:
+    environment:
+      LAUNCHPAD_MAIL_SOURCE: management
+      CONFIG_ENCRYPTION_KEY: ${CONFIG_ENCRYPTION_KEY:?设置独立加密密钥}
   licensing:
     environment:
+      LAUNCHPAD_MAIL_SOURCE: management
+      CONFIG_ENCRYPTION_KEY: ${CONFIG_ENCRYPTION_KEY:?设置独立加密密钥}
       LAUNCHPAD_MANAGEMENT_TOKEN_FILE: /bridge/token
       LAUNCHPAD_MANAGEMENT_PORT: "7195"
       DB_HOST: management-mysql

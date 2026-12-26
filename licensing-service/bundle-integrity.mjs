@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 export const LICENSING_SOURCE_FILES=Object.freeze([
   'LICENSE',
-  ...['admin-credentials','admin-http','admin-management','admin-password','admin-statistics','auth-crypto','business-settings','bundle-integrity','config','database','exception-reporting','export-admin','http','import-sqlite','manual-subscriptions','management-bridge','mysql-schema','operator','mail-delivery','operations','payment-notifications','preflight','purchase-orders','purchase-pricing','release-distribution','server','service'].map(name=>'licensing-service/'+name+'.mjs'),
+  ...['admin-credentials','admin-http','admin-management','admin-password','admin-statistics','auth-crypto','business-settings','bundle-integrity','config','database','exception-reporting','export-admin','http','import-sqlite','manual-subscriptions','management-bridge','managed-mail','mysql-schema','operator','mail-delivery','operations','payment-notifications','preflight','purchase-orders','purchase-pricing','release-distribution','server','service'].map(name=>'licensing-service/'+name+'.mjs'),
   'licensing-service/package-lock.json',
   'admin/dist/index.html','admin/dist/assets/admin.js','admin/dist/assets/admin.css',
   ...['config.example','release-distribution.example','releases.example'].map(name=>'licensing-service/'+name+'.json'),

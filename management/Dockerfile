@@ -27,6 +27,7 @@ COPY --from=build --chown=node:node /app/apps/web/dist ./apps/web/dist
 COPY --chown=node:node licenses ./licenses
 COPY --chown=node:node LICENSE ./LICENSE
 COPY --chown=node:node scripts/init-bridge.mjs ./scripts/init-bridge.mjs
+COPY --chown=node:node scripts/import-legacy-mail.mjs ./scripts/import-legacy-mail.mjs
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=20s --timeout=5s --start-period=90s --retries=3 CMD node -e "fetch('http://127.0.0.1:8080/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

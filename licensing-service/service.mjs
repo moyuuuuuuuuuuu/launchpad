@@ -12,6 +12,7 @@ import { createPurchasePricing } from './purchase-pricing.mjs';
 import { createPaymentNotifications } from './payment-notifications.mjs';
 import { createAdminManagement } from './admin-management.mjs';
 import { createBusinessSettings } from './business-settings.mjs';
+import { createManagedMailDelivery } from './managed-mail.mjs';
 
 const DAY = 86400000, SESSION_TTL = 7 * DAY, ID = /^[A-Za-z0-9_-]{1,128}$/;
 class ServiceError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
@@ -22,7 +23,7 @@ function external(value) { if (typeof value !== 'string' || !/^[A-Za-z0-9_.:-]{1
 function amount(value, currency) { if (!Number.isSafeInteger(value) || value <= 0 || value > 100000000 || currency !== 'CNY') fail('交易金额或币种无效'); }
 
 /** Trusted issuing core. Payment ingestion is deliberately absent from the customer HTTP surface. */
-export async function createLicensingService({ dataDir, database, privateKey, keyId, authPepper, issuer, releases = [], now = Date.now, deliverCode, pricing, paymentWorker = true, onPaymentNotificationEvent = () => {} }) {
+export async function createLicensingService({ dataDir, database, privateKey, keyId, authPepper, issuer, releases = [], now = Date.now, deliverCode, managedMail, pricing, paymentWorker = true, onPaymentNotificationEvent = () => {} }) {
   if (pricing !== undefined) createPurchasePricing(pricing);
   if(typeof paymentWorker!=='boolean'||typeof onPaymentNotificationEvent!=='function')throw new Error('支付通知处理配置无效');
   if (typeof keyId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(keyId) || typeof authPepper !== 'string' || authPepper.length < 32 ||
@@ -30,9 +31,13 @@ export async function createLicensingService({ dataDir, database, privateKey, ke
   const signingKey = privateKey instanceof KeyObject ? privateKey : createPrivateKey(privateKey);
   if (signingKey.type !== 'private' || signingKey.asymmetricKeyType !== 'ec' || signingKey.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new Error('授权服务需要独立的 P-256 签发私钥');
   const publicKey = createPublicKey(signingKey).export({ type: 'spki', format: 'pem' });
+  let store;
+  if(managedMail!==undefined){
+    if(!managedMail||typeof managedMail!=='object'||Array.isArray(managedMail)||Object.keys(managedMail).some(key=>!['key','fetchImpl'].includes(key)))throw new Error('后台邮件接入配置无效');
+    deliverCode=createManagedMailDelivery({key:managedMail.key,...(managedMail.fetchImpl?{fetchImpl:managedMail.fetchImpl}:{}),readSettings:()=>store.db.prepare("SELECT enabled,config_json,secrets_json FROM admin_integrations WHERE kind='mail'").get()});
+  }
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   const lock = await lockDataDirectory(dataDir);
-  let store;
   try {
     store = await openLicensingDatabase(database, now);
     const legacy = await stat(path.join(dataDir, 'licensing.sqlite')).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -194,6 +199,10 @@ export async function createLicensingService({ dataDir, database, privateKey, ke
   }
   const api = {
     metadata() { return { issuer, keyId, publicKey, seatLimit: 3, trialDays: 7, maximumLeaseDays: 30, accountExportSupported: true, emailConfigured: typeof deliverCode === 'function', paymentsEnabled: false }; },
+    async currentMetadata() {
+      try{return {...api.metadata(),emailConfigured:typeof deliverCode==='function'&&(typeof deliverCode.configured!=='function'||await deliverCode.configured())};}
+      catch{fail('邮件配置暂不可用，请稍后重试',503);}
+    },
     async checkRequestRate(address, authentication = false) {
       if (typeof address !== 'string' || !address || address.length > 80) fail('请求来源无效');
       return (await tx(async at => { (await rate('http:' + address, at, 120, 60000)); if (authentication) (await rate('http-auth:' + address, at, 30, 60000)); return { ok: true }; }));
@@ -201,7 +210,9 @@ export async function createLicensingService({ dataDir, database, privateKey, ke
     async requestCode(input) {
       const email = emailAddress(input.email), purpose = input.purpose;
       if (!['register', 'recover'].includes(purpose)) fail('验证码用途无效');
-      if (typeof deliverCode !== 'function') fail('邮件通道尚未配置，暂不能注册或找回账户', 503);
+      let configured=typeof deliverCode==='function';
+      if(configured&&typeof deliverCode.configured==='function'){try{configured=await deliverCode.configured();}catch{fail('邮件配置暂不可用，请稍后重试',503);}}
+      if (!configured) fail('邮件通道尚未配置，暂不能注册或找回账户', 503);
       const code = String(randomInt(100000, 1000000)), challengeId = identifier('email');
       const expiresAt = (await tx(async at => {
         (await rate('email:' + email, at, 1, 60000)); (await run('DELETE FROM licensing_verification WHERE expires_at<?', at - DAY));

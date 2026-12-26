@@ -36,6 +36,13 @@ test.describe('真实页面验收', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
   });
+  test('菜单分组默认收起，点击分组后仍可展开访问业务页面', async ({ page }) => {
+    await login(page);await page.goto('/statistics');
+    for(const title of ['业务管理','系统管理','安全审计'])await expect(page.getByRole('menuitem',{name:title,exact:true})).toHaveAttribute('aria-expanded','false');
+    await page.getByRole('menuitem',{name:'业务管理',exact:true}).click();
+    await expect(page.getByRole('menuitem',{name:'用户管理',exact:true})).toBeVisible();
+    await page.getByRole('menuitem',{name:'用户管理',exact:true}).click();await expect(page.getByRole('heading',{name:'用户管理',exact:true})).toBeVisible();
+  });
   test('通过页面创建角色及管理员，实际登录验证只读权限', async ({ page, browser }) => {
     await login(page); await page.goto('/roles'); await page.getByRole('button', { name: '新增角色' }).click();
     let dialog = page.getByRole('dialog'); await dialog.getByLabel('角色名称', { exact: true }).fill(roleName); await dialog.locator('label.el-checkbox').filter({ hasText: '查看管理员管理' }).click(); await expect(dialog.getByRole('checkbox', { name: '查看管理员管理', exact: true })).toBeChecked(); await dialog.getByRole('button', { name: '保存', exact: true }).click(); await expect(dialog).not.toBeVisible(); await expect(page.getByText(roleName, { exact: true })).toBeVisible();
@@ -60,6 +67,24 @@ test.describe('真实页面验收', () => {
     await page.getByLabel('网站名称', { exact: true }).fill('启动台'); await page.getByLabel('后台标题', { exact: true }).fill('启动台管理后台'); await page.getByRole('button', { name: '保存设置' }).click(); await expect(page.locator('.brand-copy strong')).toHaveText('启动台');
     await page.screenshot({ path: 'work/screenshots/settings.png', fullPage: true });
   });
+  test('基础配置的登录有效期保存刷新后保留，后续新登录采用新时长', async ({ page, browser }) => {
+    await login(page); await page.goto('/settings');
+    const original=(await (await page.request.get('/api/settings/session')).json()).data.session_hours;
+    const context=await browser.newContext();
+    try {
+      const input=page.getByRole('spinbutton',{name:'登录有效期（小时）',exact:true});await expect(input).toHaveValue(String(original));
+      await input.fill('12');await page.getByRole('heading',{name:'登录与会话',exact:true}).click();
+      const saved=page.waitForResponse(r=>r.url().endsWith('/api/settings/session')&&r.request().method()==='PUT');
+      await page.getByRole('button',{name:'保存登录设置',exact:true}).click();expect((await saved).status()).toBe(200);
+      await page.reload();await expect(page.getByRole('spinbutton',{name:'登录有效期（小时）',exact:true})).toHaveValue('12');
+      const fresh=await context.request.post('http://127.0.0.1:36128/api/auth/login',{headers:{'x-admin-request':'1'},data:{username:config.ADMIN_USERNAME,password:config.ADMIN_PASSWORD}});
+      expect(fresh.status()).toBe(200);expect(fresh.headers()['set-cookie']).toMatch(/Max-Age=43200(?:;|$)/);
+      await page.screenshot({path:'work/screenshots/session-settings.png',fullPage:true});
+    } finally {
+      await context.request.post('http://127.0.0.1:36128/api/auth/logout',{headers:{'x-admin-request':'1'},data:{}}).catch(()=>{});await context.close();
+      const restored=await page.request.put('/api/settings/session',{headers:{'x-admin-request':'1'},data:{session_hours:original}});expect(restored.status()).toBe(200);
+    }
+  });
   test('在线会话页面强制退出后，目标会话立即失效', async ({ page, browser }) => {
     await login(page); const context = await browser.newContext({ userAgent: 'FoundationUiRevokeAcceptance' }); const second = await context.newPage(); await login(second, username, password);
     await page.goto('/sessions'); await page.getByRole('textbox', { name: '搜索关键词' }).fill(username); await page.getByRole('button', { name: '查询', exact: true }).click(); const row = page.locator('.el-table__body tr').filter({ hasText: 'FoundationUiRevokeAcceptance' }); await row.getByRole('button', { name: '强制退出' }).click(); await page.locator('.el-message-box').getByRole('button', { name: '确认', exact: true }).click(); await expect(row).toHaveCount(0); expect((await second.request.get('/api/auth/me')).status()).toBe(401); await context.close();
@@ -67,7 +92,7 @@ test.describe('真实页面验收', () => {
   });
   test('手机宽度可以展开导航并访问功能页面', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 }); await login(page); await page.getByRole('button', { name: '折叠导航', exact: true }).click(); await expect(page.locator('.layout-sidebar')).toHaveClass(/mobile-open/);
-    await page.locator('.sidebar-menu').getByText('角色管理', { exact: true }).click(); await expect(page.getByRole('heading', { name: '角色管理', exact: true })).toBeVisible();
+    await page.getByRole('menuitem',{name:'系统管理',exact:true}).click();await page.locator('.sidebar-menu').getByText('角色管理', { exact: true }).click(); await expect(page.getByRole('heading', { name: '角色管理', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.screenshot({ path: 'work/screenshots/mobile.png', fullPage: true });
     await page.goto('/statistics'); await expect(page.getByRole('heading', { name: '数据统计', exact: true })).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.goto('/exceptions'); await expect(page.getByRole('heading', { name: '异常告警', exact: true })).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -21,6 +21,7 @@ export async function initialize(pool: Pool, config: Config): Promise<void> {
   await transaction(pool, async db => {
     await exec(db, "INSERT IGNORE INTO admin_settings (id,site_name,admin_title) VALUES (1,'启动台','启动台管理后台')");
     await rows(db, 'SELECT id FROM admin_settings WHERE id=1 FOR UPDATE');
+    await exec(db, 'INSERT IGNORE INTO admin_session_settings (id,session_hours) VALUES (1,?)', [config.SESSION_HOURS]);
     await exec(db, "INSERT IGNORE INTO admin_integrations (kind,config_json,secrets_json) VALUES ('storage',JSON_OBJECT(),JSON_OBJECT()),('mail',JSON_OBJECT(),JSON_OBJECT())");
     for (const [module, title] of modules) {
       const actions = module === 'exceptions' ? ['read', 'configure', 'retry'] : ['statistics', 'operation-logs', 'login-logs'].includes(module) ? ['read'] : ['read', 'write'];

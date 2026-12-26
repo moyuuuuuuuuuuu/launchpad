@@ -17,6 +17,9 @@ export async function authRoutes(app: FastifyInstance, db: Pool, config: Config)
     const token = randomBytes(32).toString('hex');
     const result = await transaction(db, async connection => {
       await rows(connection, 'SELECT id FROM admin_settings WHERE id=1 FOR UPDATE');
+      const [policy] = await rows<{session_hours:number}>(connection, 'SELECT session_hours FROM admin_session_settings WHERE id=1');
+      if (!policy || !Number.isInteger(policy.session_hours) || policy.session_hours < 1 || policy.session_hours > 72) fail(503, 'auth.policy_missing', '登录有效期尚未正确初始化，请检查基础配置');
+      const sessionHours = policy.session_hours;
       const [failed] = await rows<{ total: number }>(connection, `SELECT COUNT(*) AS total FROM admin_login_logs WHERE username=? AND success=0 AND created_at>DATE_SUB(UTC_TIMESTAMP(),INTERVAL 15 MINUTE)`, [body.username]);
       const [user] = await rows<{ id: number; enabled: number; password_hash: string }>(connection, 'SELECT id,enabled,password_hash FROM admin_users WHERE username=?', [body.username]);
       const valid = await verifyPassword(body.password, user?.password_hash ?? dummyHash);
@@ -24,15 +27,15 @@ export async function authRoutes(app: FastifyInstance, db: Pool, config: Config)
       const success = Boolean(valid && user?.enabled && !locked);
       await exec(connection, 'INSERT INTO admin_login_logs (username,success,reason,ip,user_agent) VALUES (?,?,?,?,?)',
         [body.username, success, success ? '登录成功' : locked ? '账号尝试次数过多' : '账号或密码错误，或账号已停用', request.ip, (request.headers['user-agent'] ?? '').slice(0, 300)]);
-      if (!success) return { success: false, locked };
+      if (!success) return { success: false, locked, sessionHours };
       if (user.password_hash.startsWith('scrypt$')) await exec(connection, 'UPDATE admin_users SET password_hash=? WHERE id=?', [await hashPassword(body.password), user.id]);
       await exec(connection, 'DELETE FROM admin_sessions WHERE expires_at<=UTC_TIMESTAMP()');
       await exec(connection, `INSERT INTO admin_sessions (id,token_hash,user_id,ip,user_agent,expires_at) VALUES (?,?,?,?,?,?)`,
-        [randomUUID(), tokenHash(token), user.id, request.ip, (request.headers['user-agent'] ?? '').slice(0, 300), new Date(Date.now() + config.SESSION_HOURS * 3600000)]);
-      return { success: true, locked: false };
+        [randomUUID(), tokenHash(token), user.id, request.ip, (request.headers['user-agent'] ?? '').slice(0, 300), new Date(Date.now() + sessionHours * 3600000)]);
+      return { success: true, locked: false, sessionHours };
     });
     if (!result.success) fail(result.locked ? 429 : 401, result.locked ? 'auth.throttled' : 'auth.invalid', result.locked ? '尝试次数过多，请15分钟后重试' : '账号或密码错误，或账号已停用');
-    reply.setCookie('admin_session', token, { ...cookie, maxAge: config.SESSION_HOURS * 3600 });
+    reply.setCookie('admin_session', token, { ...cookie, maxAge: result.sessionHours * 3600 });
     return { message: '登录成功' };
   });
 

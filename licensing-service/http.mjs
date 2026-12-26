@@ -79,7 +79,7 @@ export function createLicensingHttpServer({ service, issuer = service.metadata()
       const method = request.method, auth = () => session(request);
       let result;
       if (method === 'GET' && raw === '/healthz') result = { ok: true };
-      else if (method === 'GET' && raw === '/v1/metadata') result = service.metadata();
+      else if (method === 'GET' && raw === '/v1/metadata') result = await (service.currentMetadata?service.currentMetadata():service.metadata());
       else if (method === 'GET' && raw === '/v1/releases') result = releaseDistribution?releaseDistribution.read():{configured:false,catalog:null};
       else if (method === 'GET' && raw === '/v1/account') result = await service.getAccount(auth());
       else if (method === 'GET' && raw === '/v1/account/export') result = await service.exportAccount(auth());

@@ -15,7 +15,7 @@ async function read(filename, secret = false, limit = 65536) {
   if (secret && process.platform !== 'win32' && (info.mode & 0o077)) throw new Error('私钥与认证密钥文件必须仅当前用户可读，请先设置权限 600');
   return readFile(filename, 'utf8');
 }
-export async function loadServiceConfig(filename, { requireDatabase = true } = {}) {
+export async function loadServiceConfig(filename, { requireDatabase = true, env = process.env } = {}) {
   if (!filename) throw new Error('请通过 LAUNCHPAD_LICENSE_CONFIG 指定授权服务配置文件');
   const location = path.resolve(filename), base = path.dirname(location), config = JSON.parse(await read(location));
   const allowed = ['mode', 'issuer', 'host', 'port', 'allowedOrigins', 'trustProxy', 'dataDir', 'keyId', 'privateKeyFile', 'authPepperFile', 'releasesFile', 'mail','releaseDistribution','pricing','admin','database'];
@@ -41,8 +41,12 @@ export async function loadServiceConfig(filename, { requireDatabase = true } = {
       if(!licensed||licensed.version.split('.').slice(0,2).join('.')!==release.featureVersion||licensed.releasedAt!==release.releasedAt)throw new Error('安装包目录与授权版本目录不一致，不能改变回退基准日期');
     }
   }
+  const mailSource=env.LAUNCHPAD_MAIL_SOURCE??'file';
+  if(!['file','management'].includes(mailSource))throw new Error('邮件配置来源无效');
+  const managedMail=mailSource==='management'?{key:env.CONFIG_ENCRYPTION_KEY}:undefined;
+  if(managedMail&&(typeof managedMail.key!=='string'||!/^[a-f0-9]{64}$/i.test(managedMail.key)))throw new Error('后台邮件需要有效的 CONFIG_ENCRYPTION_KEY 加密密钥');
   let deliverCode;
-  if (config.mail !== undefined) {
+  if (config.mail !== undefined && !managedMail) {
     const mail = config.mail;
     if (!object(mail) || Object.keys(mail).some(key => !['endpoint', 'tokenFile', 'protocol'].includes(key)) || typeof mail.tokenFile !== 'string' || !mail.tokenFile) throw new Error('邮件适配器配置无效');
     const token = (await read(path.resolve(base, mail.tokenFile), true, 4096)).trim();
@@ -61,6 +65,6 @@ export async function loadServiceConfig(filename, { requireDatabase = true } = {
     if (!validAdminPasswordHash(passwordHash)) throw new Error('管理员密码摘要无效');
     admin = { http: { origin: settings.origin, username: settings.username, passwordHash, development }, listen: { host: adminHost, port: adminPort } };
   }
-  return { service: { database: config.database ? mysqlSettings(config.database) : requireDatabase ? databaseFromEnv() : undefined, dataDir: resolve('dataDir'), keyId: config.keyId, privateKey, authPepper, issuer: config.issuer, releases, deliverCode, pricing: config.pricing },
+  return { service: { database: config.database ? mysqlSettings(config.database) : requireDatabase ? databaseFromEnv(env) : undefined, dataDir: resolve('dataDir'), keyId: config.keyId, privateKey, authPepper, issuer: config.issuer, releases, deliverCode, ...(managedMail?{managedMail}:{}), pricing: config.pricing },
     http: { issuer: config.issuer, allowedOrigins: config.allowedOrigins ?? [], trustProxy: config.trustProxy ?? false, development,releaseDistribution }, listen: { host, port }, admin };
 }

@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 export const storageConfig = z.strictObject({ endpoint: z.string().regex(/^https:\/\/[a-z][a-z0-9-]*\.bcebos\.com$/), bucket: z.string().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/).or(z.literal('')),
   prefix: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9/_-]{0,99}$/), max_upload_mb: z.number().int().min(1).max(20) });
-export const mailConfig = z.strictObject({ project_name: z.string().trim().min(1).max(50) });
+export const mailConfig = z.strictObject({ project_name: z.string().trim().min(1).max(50).regex(/^[^\x00-\x1f\x7f]+$/) });
 export type StorageConfig = z.infer<typeof storageConfig>;
 export type MailConfig = z.infer<typeof mailConfig>;
 export type Kind = 'storage' | 'mail';
