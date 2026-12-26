@@ -56,10 +56,19 @@ export async function initialize(pool: Pool, config: Config): Promise<void> {
     const menuIcons: Record<string, string> = { statistics: 'Grid', admins: 'User', roles: 'UserFilled', menus: 'Menu', permissions: 'Key', 'operation-logs': 'Document', 'login-logs': 'Document', sessions: 'Monitor', settings: 'Setting', integrations: 'Setting', exceptions: 'Monitor' };
     for (const [index, [key, title]] of modules.entries()) {
       const parent = key === 'statistics' ? null : ['operation-logs', 'login-logs', 'sessions', 'exceptions'].includes(key) ? audit.insertId : root.insertId;
-      await exec(db, `INSERT ${['statistics', 'exceptions'].includes(key) ? 'IGNORE ' : ''}INTO admin_menus (parent_id,title,kind,path,component,icon,permission_code,sort_order) VALUES (?,?,?,?,?,?,?,?)`,
+      if (['statistics', 'integrations', 'exceptions'].includes(key)) {
+        const seeded = await rows<{id:number;parent_id:number|null;path:string;component:string;kind:string;permission_code:string}>(db,
+          'SELECT id,parent_id,path,component,kind,permission_code FROM admin_menus WHERE path=? OR component=?', [`/${key}`, key]);
+        if (seeded.length) {
+          const menu = seeded[0];
+          if (seeded.length !== 1 || menu.path !== `/${key}` || menu.component !== key || menu.kind !== 'page' || menu.permission_code !== `${key}.read`) throw new Error(`预置菜单与内置页面定义冲突：${key}`);
+          if (menu.parent_id === null && parent !== null) await exec(db, 'UPDATE admin_menus SET parent_id=? WHERE id=?', [parent, menu.id]);
+          continue;
+        }
+      }
+      await exec(db, 'INSERT INTO admin_menus (parent_id,title,kind,path,component,icon,permission_code,sort_order) VALUES (?,?,?,?,?,?,?,?)',
         [parent, key === 'statistics' ? '数据统计' : title, 'page', `/${key}`, key, menuIcons[key], `${key}.read`, key === 'statistics' ? 0 : (index + 1) * 10]);
     }
-    await exec(db, "UPDATE admin_menus SET parent_id=? WHERE component='exceptions' AND path='/exceptions' AND parent_id IS NULL", [audit.insertId]);
   });
 }
 

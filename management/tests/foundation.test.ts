@@ -35,12 +35,26 @@ async function createAdmin(username: string, role: number) {
   assert.equal(response.statusCode, 200, response.body); return response.json().data.id as number;
 }
 before(async () => {
+  // Rebuild only this guarded disposable database's admin tables, including migration history.
+  // A row reset after migrate hides menu seeds inserted by migrations 002/003/004.
+  const connection = await db.getConnection();
+  try {
+    const tables = await rows<{ name: string }>(connection, "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_TYPE='BASE TABLE' AND LEFT(TABLE_NAME,6)='admin_'", [config.DB_NAME]);
+    await connection.query('SET FOREIGN_KEY_CHECKS=0');
+    for (const { name } of tables) {
+      assert.match(name, /^admin_[a-z0-9_]+$/);
+      await connection.query(`DROP TABLE \`${name}\``);
+    }
+  } finally { await connection.query('SET FOREIGN_KEY_CHECKS=1'); connection.release(); }
   await migrate(db);
-  // 精确限定为 compose.test.yaml 创建的专用库；不删除数据库、卷或其他项目数据。
-  for (const table of ['admin_assets', 'admin_mail_deliveries', 'admin_integrations', 'admin_sessions', 'admin_operation_logs', 'admin_login_logs', 'admin_user_roles', 'admin_role_permissions', 'admin_menus', 'admin_users', 'admin_roles', 'admin_permissions', 'admin_settings']) await exec(db, `DELETE FROM ${table}`);
-  // A fresh install has this menu from migration 003 before foundation initialization.
-  await exec(db,"INSERT INTO admin_permissions (code,name,module,description,built_in) VALUES ('statistics.read','查看数据统计','数据统计','统计页面',1)");
-  await exec(db,"INSERT INTO admin_menus (title,kind,path,component,icon,permission_code,sort_order) VALUES ('数据统计','page','/statistics','statistics','Grid','statistics.read',0)");
+  const seeds = await rows<{component:string}>(db,"SELECT component FROM admin_menus WHERE kind='page' ORDER BY component");
+  assert.deepEqual(seeds.map(row=>row.component),['exceptions','integrations','statistics']);
+  // A conflicting seed must abort and roll back the bootstrap user/directories, not be ignored.
+  await exec(db,"UPDATE admin_menus SET permission_code='statistics.read' WHERE component='integrations'");
+  await assert.rejects(initialize(db,config),/预置菜单与内置页面定义冲突：integrations/);
+  const [rolledBack]=await rows<{total:number}>(db,'SELECT COUNT(*) total FROM admin_users');assert.equal(rolledBack.total,0);
+  const [seedCount]=await rows<{total:number}>(db,'SELECT COUNT(*) total FROM admin_menus');assert.equal(seedCount.total,3);
+  await exec(db,"UPDATE admin_menus SET permission_code='integrations.read' WHERE component='integrations'");
   await initialize(db, config);
   const [pages]=await rows<{total:number}>(db,"SELECT COUNT(*) total FROM admin_menus WHERE kind='page'");assert.equal(pages.total,17);
   app = await createApp(db, config, { logger: false, serveWeb: true }); await app.ready();
@@ -48,6 +62,12 @@ before(async () => {
 after(async () => { await app?.close(); await db.end(); });
 
 describe('通用后台真实 MySQL 集成', { concurrency: false }, () => {
+  it('全新库完整迁移后初始化复用三项预置菜单，17页完整且归属正确', async () => {
+    const menus=await rows<{component:string;parent:string|null}>(db,"SELECT m.component,p.path AS parent FROM admin_menus m LEFT JOIN admin_menus p ON p.id=m.parent_id WHERE m.component IN ('statistics','integrations','exceptions') ORDER BY m.component");
+    assert.deepEqual(menus,[{component:'exceptions',parent:'/audit'},{component:'integrations',parent:'/system'},{component:'statistics',parent:null}]);
+    const [migrations]=await rows<{total:number}>(db,'SELECT COUNT(*) total FROM admin_schema_migrations');assert.equal(migrations.total,10);
+    const [admins]=await rows<{total:number}>(db,'SELECT COUNT(*) total FROM admin_users');assert.equal(admins.total,1);
+  });
   it('未登录接口拒绝访问，写请求拒绝跨站形式，缺失API不返回页面', async () => {
     for (const path of ['admins', 'roles', 'menus', 'permissions', 'operation-logs', 'login-logs', 'sessions', 'settings', 'integrations']) assert.equal((await call('GET', `/api/${path}`, undefined, '')).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'admin', password: config.ADMIN_PASSWORD } })).statusCode, 403);
