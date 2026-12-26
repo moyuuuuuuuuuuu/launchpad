@@ -1,5 +1,7 @@
 # 2026-12-26 NAS MySQL 与新后台上线记录
 
+本文记录首次 MySQL 切换。随后已完成 [登录有效期、旧邮件配置迁入与再次部署](RUNTIME-SETTINGS-20261226.md)，当前应用版本以该记录为准。
+
 已按用户授权推送并部署到既有 `launchpad-licensing-staging` Stack。管理后台为 <https://launcher-manager.moyuu.ink>，客户 API 健康入口为 <https://launchpad-api.moyuu.ink/healthz>。管理员为 `moyuu`，使用用户本次指定的密码；密码、数据库密码和加密密钥不进入源码或本文。
 
 ## 实际版本与架构

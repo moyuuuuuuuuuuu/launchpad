@@ -134,7 +134,9 @@ NAS 使用当前 [合并 Compose](../management/README.md#nas-部署准备与切
 
 收到 SIGTERM / SIGINT 后停止接受新请求，等待当前处理及密码散列 / 数据保存结束，再关闭数据库和目录所有权。启动失败只报告配置、权限、版本或占用检查方向，不输出密钥内容。进程管理、TLS 证书、日志保留和告警须在实际托管环境落实。
 
-邮件适配器配置 HTTPS `endpoint` 和独立 `tokenFile`。默认协议 POST `{messageId,email,purpose,code,expiresAt}`，带 Bearer token 和 `Idempotency-Key: messageId`，要求 JSON `{"accepted":true}`。可显式配置 `protocol: "project-mail"`，兼容已核查的现有 `mail.moyuu.ink/v1/send`：转换为固定主题和纯文本正文，要求 HTTP 202 与有效 `id`。10 秒超时覆盖整个响应、不跟随跳转、不自动盲重试；响应必须为 JSON 且不超过 1 KB，失败只返回通用错误。适配器不得记录验证码，并须按 messageId 去重。当前 NAS 项目凭据已接入，测试邮件已由用户确认收到；未来投递仍需按实际回执与收件情况分别判断。配置、测试和启用门槛见 [邮件接入](EMAIL-DELIVERY.md)。
+文件来源的邮件适配器配置 HTTPS `endpoint` 和独立 `tokenFile`。默认协议 POST `{messageId,email,purpose,code,expiresAt}`，带 Bearer token 和 `Idempotency-Key: messageId`，要求 JSON `{"accepted":true}`。可显式配置 `protocol: "project-mail"`，兼容已核查的现有 `mail.moyuu.ink/v1/send`：转换为固定主题和纯文本正文，要求 HTTP 202 与有效 `id`。10 秒超时覆盖整个响应、不跟随跳转、不自动盲重试；响应必须为 JSON 且不超过 1 KB，失败只返回通用错误。适配器不得记录验证码，并须按 messageId 去重。历史 NAS 项目凭据已接入，测试邮件已由用户确认收到；未来投递仍需按实际回执与收件情况分别判断。配置、测试和启用门槛见 [邮件接入](EMAIL-DELIVERY.md)。
+
+当前后台组合部署设置 `LAUNCHPAD_MAIL_SOURCE=management`，以同一项目的 `CONFIG_ENCRYPTION_KEY` 解密 `admin_integrations` 中的邮件凭据；仅使用上述固定 project-mail 网关。旧凭据先经受控 CLI 加密导入，后续能力查询及每次验证码发送读取后台当前配置，启停与更新即时生效，不再读取或回退旧 `tokenFile`。init 和运行服务都保留该来源设置，旧文件不再是重启前提。未设置该变量时仍使用原文件来源。具体导入、备份及线上核验见 [运行配置迁入](RUNTIME-SETTINGS-20261226.md)；本次迁入未发送真实邮件。
 
 本次迁移测试使用虚构账户和受控邮件捕获器，没有外发真实邮件、创建生产签发密钥或使用商户账号。此前 NAS 联调属于历史记录；本版 MySQL 的真实环境切换须另行授权和验收。
 
