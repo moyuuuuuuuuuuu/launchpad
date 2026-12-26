@@ -4,7 +4,7 @@
 
 客户端本地配置和配对存储不在此次迁移范围内。`licensing-service` 运行时不再创建或读写 SQLite；只有一次性导入工具和用于验证该工具的旧版夹具使用 SQLite。
 
-本次只完成本地实现与隔离验证，没有迁移 NAS 真实数据、部署、提交或推送。后台与容器的联合验收结果见 [验收记录](ADMIN-FOUNDATION-VERIFICATION.md)。
+2026-12-26 已完成代码推送、NAS 真实数据迁移和新后台上线。实际镜像、备份、数据核对与 NAS 端口覆盖见 [上线记录](MYSQL-DEPLOYMENT-20261226.md)；实现与隔离回归见 [联合验收记录](ADMIN-FOUNDATION-VERIFICATION.md)。
 
 ## 数据与事务
 

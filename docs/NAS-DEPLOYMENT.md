@@ -1,8 +1,12 @@
 # NAS／Komodo／Cloudflare Tunnel 部署
 
+2026-12-26：现已迁移到项目共用 MySQL 和新管理后台，原公网域名、配置卷和签发身份保留。当前运行版本、私有备份、数据保留与 Komodo 新部署方式见 [本次上线记录](MYSQL-DEPLOYMENT-20261226.md)。旧 SQLite 自动交接生成器已停用，不应执行下方历史生成/恢复命令。
+
+## 2026-12-11 及更早历史记录
+
 更新：2026-12-11。用户指定 NAS 承载后端，现有 Komodo 与 Cloudflare 已登录。此文区分预发布联通检查和可售生产服务。
 
-## 当前状态
+## 历史状态
 
 - Element Plus [管理后台](https://launcher-manager.moyuu.ink) 已部署到同一 Stack，配置管理员 `moyuu`，通过“群晖”Tunnel 转发至 `http://127.0.0.1:18097`。公网 HTTPS、页面与资源完整性、未登录 401、未知来源 403、HTTP 308 跳转，以及 NAS 内真实管理员登录／查询／退出均通过。详见末尾 2026-12-11 记录与 [后台使用说明](ADMIN.md)。
 - 已通过管理界面确认群晖 NAS 为 x86_64，Docker 数据目录在 `/volume1/docker`，Komodo 连接正常；现有“群晖”Tunnel 健康。

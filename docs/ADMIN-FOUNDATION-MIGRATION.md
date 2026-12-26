@@ -2,7 +2,7 @@
 
 评估日期：2026-12-26。目标项目：`E:/projects/launchpad`。
 
-当前架构：用户后续批准业务迁入与后台相同的独立 MySQL，表分别为 `licensing_*` 与 `admin_*`，通过私有管理通道访问业务。统计页已改为真实图表、订阅占比和趋势。下文是接入前的历史评估（含当时保留 SQLite 的方案），不作为当前部署依据；当前启动和切换方式见 [新后台说明](../management/README.md)，联合验证见 [验收记录](ADMIN-FOUNDATION-VERIFICATION.md)。尚未部署线上、操作生产数据、提交或推送。
+当前架构：用户后续批准业务迁入与后台相同的独立 MySQL，表分别为 `licensing_*` 与 `admin_*`，通过私有管理通道访问业务。统计页已改为真实图表、订阅占比和趋势。下文是接入前的历史评估（含当时保留 SQLite 的方案），不作为当前部署依据；当前启动和切换方式见 [新后台说明](../management/README.md)，联合验证见 [验收记录](ADMIN-FOUNDATION-VERIFICATION.md)。2026-12-26 已按后续授权推送、迁移并上线，详见 [实际上线记录](MYSQL-DEPLOYMENT-20261226.md)。
 
 来源：[common-admin-foundation](https://github.com/moyuuuuuuuuuuu/common-admin-foundation)。本次检查的本地只读副本与远端 HEAD 均为 `1428413a8385380c8273c6740e76abaff6c88bea`，本地来源仓库无未提交修改。正式实施前从远端 main 克隆到目标仓库外的独立临时目录，再固定来源 SHA；不修改来源仓库。
 

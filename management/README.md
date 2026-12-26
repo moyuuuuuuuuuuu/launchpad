@@ -53,7 +53,7 @@ LAUNCHPAD_MANAGEMENT_PORT=7195
 
 ## NAS 部署准备与切换
 
-本轮没有部署到 NAS、执行生产迁移或操作真实账户。以下命令供后续有部署授权时使用。
+2026-12-26 已按授权完成 NAS 迁移和上线，见 [实际上线记录](../docs/MYSQL-DEPLOYMENT-20261226.md)。以下为通用部署方式；既有环境后续操作仍需按其数据与维护窗口执行。
 
 1. 备份配置、管理员凭据及旧 SQLite，停止旧服务后使用 MySQL 导入工具迁入空的目标业务表，核对后再启动。新服务发现旧 SQLite 但无导入标记会拒绝启动，防止误启空账。旧 `prepare-nas-deployment.mjs` 的 SQLite 自动恢复入口已停用，使用下方 Compose 和匹配的 MySQL 操作流程。
 2. 从项目根目录运行 `npm run setup --prefix management`。使用本项目独立 MySQL 库/账号，授权服务和后台共用一个 `DB_NAME`。设置正式 HTTPS 的 `COOKIE_SECURE=true`，只信任实际代理地址；不要复用其他项目的数据库和凭据。
@@ -66,7 +66,7 @@ docker compose -p launchpad-licensing-staging --env-file management/.env -f depl
 
 不要把 `management/.env` 的独立项目名用于创建第二套原授权服务实例。原配置卷 `launchpad-licensing-staging-config` 和运行数据卷 `launchpad-licensing-staging-data` 保持原名。新增本项目共用 MySQL 和管理凭据卷，MySQL 不映射宿主端口。
 
-管理容器与授权服务共享网络命名空间，内部管理接口仍为 loopback，不映射到宿主机；后台公开端口单独为 `127.0.0.1:18098`，现有客户接口仍为 `127.0.0.1:18096`。后台根路径 `/` 同时提供页面与 `/api/*`，不使用 `/admin/` 前缀。组合部署保留原 loopback 18097，由 edge 8081 转发到新后台 8088；现有后台域名和 Tunnel 路由可以保持。18098 为新后台的直接内部入口，旧 7194 管理监听器不再启动。管理上传上限由 edge 单独放宽至 24 MiB，客户 API 的 16 KiB 边界保持。
+管理容器与授权服务共享网络命名空间，内部管理通道只监听 loopback，不映射到宿主机。组合部署保留后台 `127.0.0.1:18097`，由 edge 8081 转发到新后台 8088；客户接口仍为 `127.0.0.1:18096`，现有域名和 Tunnel 路由保持。通用配置额外提供 18098 直连入口，当前 NAS 专用覆盖不发布该端口。后台根路径 `/` 同时提供页面与 `/api/*`，不使用 `/admin/` 前缀，旧 7194 管理监听器不再启动。管理上传上限 24 MiB，客户 API 的 16 KiB 边界保持。
 
 `management-init` 只在本项目新命名卷中生成独立随机凭据，重启保留原值；运行无网络、只读根文件系统。不要删除或重新生成正在使用的凭据卷。
 

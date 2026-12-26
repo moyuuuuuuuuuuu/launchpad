@@ -1,6 +1,6 @@
 # 启动台管理后台
 
-2026-12-26：新的 Common Admin Foundation 后台和授权业务共用本项目独立 MySQL（admin_* / licensing_*），增加订单、支付通知、基础业务配置及真实数据统计图表。菜单、启动和切换步骤见 [新后台说明](../management/README.md)，验证结果见 [验收记录](ADMIN-FOUNDATION-VERIFICATION.md)。下文保留旧单管理员后台及 SQLite 的历史部署记录，不代表当前架构；本次尚未切换 NAS 的线上入口。
+2026-12-26：新的 Common Admin Foundation 后台和授权业务共用本项目独立 MySQL（admin_* / licensing_*），增加订单、支付通知、基础业务配置及真实数据统计图表。菜单、启动和切换步骤见 [新后台说明](../management/README.md)，验证结果见 [验收记录](ADMIN-FOUNDATION-VERIFICATION.md)。下文保留旧单管理员后台及 SQLite 的历史部署记录，不代表当前架构；2026-12-26 已切换 NAS 线上入口，见 [上线记录](MYSQL-DEPLOYMENT-20261226.md)。
 
 2026-12-11。Vue 3 + Element Plus + Vite 页面已部署到 NAS，并通过现有“群晖”Tunnel 开放 [管理后台](https://launcher-manager.moyuu.ink)。配置管理员为 `moyuu`；登录、四类管理查询、退出和公网鉴权边界已验证。其他环境的独立管理监听器默认关闭。部署与备份记录见 [NAS 部署](NAS-DEPLOYMENT.md#2026-12-11-element-plus-管理后台)。
 
