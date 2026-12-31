@@ -27,7 +27,12 @@ export async function startLicensingService(filename) {
       const credentials = await createAdminCredentialStore({ dataDir: config.service.dataDir, ...config.admin.http });
       admin = createAdminHttpServer({ service, ...config.admin.http, ...credentials }); await admin.listen(config.admin.listen);
     }
-    http = createLicensingHttpServer({ service, ...config.http, onError: ({ requestId, status }) => { console.error(JSON.stringify({ event: 'request-failed', requestId, status })); exceptions.report({ requestId, status }); } });
+    http = createLicensingHttpServer({
+      service, ...config.http,
+      gatewayBind: process.env.LAUNCHPAD_GATEWAY_BIND,
+      gatewayPeer: process.env.LAUNCHPAD_GATEWAY_PEER,
+      onError: ({ requestId, status }) => { console.error(JSON.stringify({ event: 'request-failed', requestId, status })); exceptions.report({ requestId, status }); },
+    });
     const close=http.close.bind(http);http.close=async()=>{try{await bridge?.close();await admin?.close();await operator?.close();}finally{await close();await exceptions.close();}};
     await http.listen(config.listen); return http;
   } catch (error) { await bridge?.close();await admin?.close();await operator?.close();if (http) await http.close();else await service.close(); await exceptions?.close(); throw error; }

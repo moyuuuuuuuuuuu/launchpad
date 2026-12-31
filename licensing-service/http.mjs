@@ -39,13 +39,44 @@ function session(request) {
   return header.slice(7);
 }
 
+// A second socket is opt-in. Neither a wildcard address nor an entire subnet is a trusted peer.
+export function gatewaySettings(bind, peer) {
+  if (bind === undefined && peer === undefined) return undefined;
+  const privateV4 = ip => typeof ip === 'string' && isIP(ip) === 4 &&
+    /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(ip);
+  if (!privateV4(bind) || !privateV4(peer) || bind === peer) throw new Error('网关需要两个不同的私网 IPv4 地址');
+  return Object.freeze({ bind, peer });
+}
+
+function listenOn(server, host, port) {
+  return new Promise((resolve, reject) => {
+    const failed = cause => { server.off('listening', ready); reject(cause); };
+    const ready = () => { server.off('error', failed); resolve(); };
+    server.once('error', failed);
+    server.once('listening', ready);
+    server.listen(port, host);
+  });
+}
+
+async function drain(server) {
+  if (!server.listening) return;
+  await new Promise(resolve => {
+    const timeout = setTimeout(() => server.closeAllConnections(), 16000);
+    timeout.unref();
+    server.close(() => { clearTimeout(timeout); resolve(); });
+    server.closeIdleConnections();
+  });
+}
+
 /** Customer-only routes. There is deliberately no billing, refund, arbitrary issue or admin route. */
-export function createLicensingHttpServer({ service, issuer = service.metadata().issuer, allowedOrigins = [], trustProxy = false, development = false,releaseDistribution, onError = () => {} }) {
+export function createLicensingHttpServer({ service, issuer = service.metadata().issuer, allowedOrigins = [], trustProxy = false, development = false,releaseDistribution, onError = () => {}, gatewayBind, gatewayPeer }) {
   const origin = serviceOrigin(issuer, development);
+  const gateway = gatewaySettings(gatewayBind, gatewayPeer);
+  if (gateway && origin.protocol !== 'https:') throw new Error('独立网关要求 HTTPS 服务身份');
   if (!Array.isArray(allowedOrigins) || allowedOrigins.length > 20) throw new Error('允许的界面来源配置无效');
   const origins = new Set([origin.origin, ...allowedOrigins.map(value => serviceOrigin(value, development).origin)]);
   let closing = false, closePromise;
-  const server = createServer({ maxHeaderSize: 8192 }, async (request, response) => {
+  const listener = external => createServer({ maxHeaderSize: 8192 }, async (request, response) => {
     const requestId = randomBytes(12).toString('hex');
     response.setHeader('X-Request-Id', requestId); response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff'); response.setHeader('Referrer-Policy', 'no-referrer');
@@ -55,18 +86,19 @@ export function createLicensingHttpServer({ service, issuer = service.metadata()
     const send = (status, value) => { if (!response.destroyed && !response.writableEnded) { response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); response.end(JSON.stringify(value)); } };
     try {
       if (closing) throw error('服务正在关闭，请稍后重试', 503);
+      if (external && request.socket.remoteAddress !== gateway.peer) throw error('代理来源无效', 403);
       singleHeaders(request);
       // Public Host is preserved by the TLS proxy. Direct development requests use the listener Host.
       const bound = server.address(), local = typeof bound === 'object' && bound ? (bound.family === 'IPv6' ? `[${bound.address}]:${bound.port}` : `${bound.address}:${bound.port}`) : '';
-      if (![origin.host, local].includes(request.headers.host)) throw error('请求主机无效', 421);
+      if (request.headers.host !== origin.host && (external || request.headers.host !== local)) throw error('请求主机无效', 421);
       const suppliedOrigin = request.headers.origin;
       if (suppliedOrigin !== undefined) {
         if (!origins.has(suppliedOrigin)) throw error('此界面来源未获允许', 403);
         response.setHeader('Access-Control-Allow-Origin', suppliedOrigin);
       }
       let address = request.socket.remoteAddress;
-      if (trustProxy) {
-        if (!LOOPBACK.has(address) || typeof request.headers['x-forwarded-for'] !== 'string' || !isIP(request.headers['x-forwarded-for'])) throw error('代理来源无效');
+      if (external || trustProxy) {
+        if ((!external && !LOOPBACK.has(address)) || typeof request.headers['x-forwarded-for'] !== 'string' || !isIP(request.headers['x-forwarded-for'])) throw error('代理来源无效');
         address = request.headers['x-forwarded-for'];
       }
       const raw = request.url || '';
@@ -110,18 +142,26 @@ export function createLicensingHttpServer({ service, issuer = service.metadata()
       send(status, { error: status >= 500 ? '服务暂不可用，请稍后重试' : cause.message, requestId });
     }
   });
-  server.requestTimeout = 15000; server.headersTimeout = 10000; server.keepAliveTimeout = 3000; server.maxRequestsPerSocket = 100;
+  const server = listener(false), externalServer = gateway && listener(true);
+  const sockets = externalServer ? [server, externalServer] : [server];
+  for (const socket of sockets) {
+    socket.requestTimeout = 15000; socket.headersTimeout = 10000; socket.keepAliveTimeout = 3000; socket.maxRequestsPerSocket = 100;
+  }
   return { server,
     async listen({ host = '127.0.0.1', port = 0 } = {}) {
       if (!['127.0.0.1', '::1'].includes(host)) throw new Error('授权接口仅允许本机监听，请通过 HTTPS 反向代理公开');
       if (closing || server.listening) throw new Error('授权接口无法再次启动');
-      await new Promise((resolve, reject) => { const failed = cause => { server.off('listening', ready); reject(cause); }, ready = () => { server.off('error', failed); resolve(); }; server.once('error', failed); server.once('listening', ready); server.listen(port, host); });
+      await listenOn(server, host, port);
+      if (externalServer) {
+        try { await listenOn(externalServer, gateway.bind, server.address().port); }
+        catch (cause) { await drain(server); throw cause; }
+      }
       return server.address();
     },
     close() {
       if (!closePromise) closePromise = (async () => {
         closing = true;
-        if (server.listening) await new Promise(resolve => { const timeout = setTimeout(() => server.closeAllConnections(), 16000); timeout.unref(); server.close(() => { clearTimeout(timeout); resolve(); }); server.closeIdleConnections(); });
+        await Promise.all(sockets.map(drain));
         await service.close();
       })();
       return closePromise;

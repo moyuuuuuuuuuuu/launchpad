@@ -1,0 +1,21 @@
+# Apply after compose.staging.yaml and compose.management.yaml (Docker Compose >= 2.24.4).
+# The gateway owns .18 on the external, internal-only network. No host ports.
+services:
+  edge: !reset null
+  licensing:
+    ports: !reset []
+    networks:
+      default: {}
+      lp_private:
+        ipv4_address: 172.30.235.19
+    environment:
+      LAUNCHPAD_GATEWAY_BIND: 172.30.235.19
+      LAUNCHPAD_GATEWAY_PEER: 172.30.235.18
+  management:
+    environment:
+      HOST: 172.30.235.19
+      TRUST_PROXY: 172.30.235.18
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://172.30.235.19:8088/readyz',{signal:AbortSignal.timeout(3500)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+networks:
+  lp_private: {external: true, name: launchpad-gateway-v2}
