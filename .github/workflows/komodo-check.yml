@@ -1,0 +1,28 @@
+name: Launchpad NAS read-only check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/komodo-check.yml', 'site/**', 'licensing-service/**', 'management/**']
+permissions:
+  id-token: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify AutoCICD and the three NAS endpoints without deploying
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const origin = 'https://autocicd.moyuu.ink'
+          const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+          if (url.protocol !== 'https:' || !url.hostname.endsWith('.actions.githubusercontent.com')) throw Error('Unexpected OIDC URL')
+          url.searchParams.set('audience',origin)
+          const auth = await fetch(url,{headers:{authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},redirect:'error',signal:AbortSignal.timeout(15000)})
+          if (!auth.ok) throw Error('GitHub OIDC unavailable')
+          const {value} = await auth.json()
+          const r = await fetch(origin+'/v1/notify',{method:'POST',headers:{authorization:'Bearer '+value,'Content-Type':'application/json'},body:'{}',redirect:'error',signal:AbortSignal.timeout(45000)})
+          if (!r.ok || !(await r.json()).verified) throw Error('AutoCICD check failed (HTTP '+r.status+')')
+          console.log('Verified AutoCICD identity, licensing API, management and website. No deployment.')
+          NODE
