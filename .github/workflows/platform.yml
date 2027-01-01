@@ -1,0 +1,83 @@
+name: Platform packages
+on:
+  push:
+    tags: ['android-v*', 'macos-v*', 'windows-v*', 'ios-v*']
+    branches: [ci/auto-services]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: platform-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      platform: ${{ steps.tag.outputs.platform }}
+      file: ${{ steps.tag.outputs.file }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node tools/client-release.mjs test
+      - id: tag
+        if: github.ref_type == 'tag' && github.event_name == 'push'
+        run: node tools/client-release.mjs select "$GITHUB_REF_NAME"
+  windows:
+    needs: validate
+    if: needs.validate.outputs.platform == 'windows' || github.ref_type == 'branch'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.15.0'
+      - run: npm ci --prefix agent --ignore-scripts
+      - run: npm ci --prefix desktop
+      - run: npm run dist:win --prefix desktop
+      - shell: pwsh
+        run: |
+          $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          $exe = "desktop/dist/launchpad-companion-$version-windows-x64-setup.exe"
+          node tools/client-release.mjs check "windows-v$version" $exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path desktop/dist/win-unpacked/resources/windows-service/bin/launchpad-service.exe)) { throw "Service wrapper missing" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launchpad-windows
+          path: desktop/dist/*-windows-x64-setup.exe
+          if-no-files-found: error
+  ios:
+    needs: validate
+    if: needs.validate.outputs.platform == 'ios' || github.ref_type == 'branch'
+    uses: ./.github/workflows/ios.yml
+  publish:
+    needs: [validate, windows, ios]
+    if: >-
+      !cancelled() && github.ref_type == 'tag' && github.event_name == 'push' &&
+      needs.validate.result == 'success' &&
+      ((needs.validate.outputs.platform == 'windows' && needs.windows.result == 'success') ||
+       (needs.validate.outputs.platform == 'ios' && needs.ios.result == 'success') ||
+       needs.validate.outputs.platform == 'macos' || needs.validate.outputs.platform == 'android')
+    permissions:
+      contents: write
+    runs-on: ${{ (needs.validate.outputs.platform == 'macos' || needs.validate.outputs.platform == 'ios') && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: needs.validate.outputs.platform == 'ios' || needs.validate.outputs.platform == 'windows'
+        with:
+          name: ${{ needs.validate.outputs.platform == 'ios' && 'launchpad-ios-builds' || 'launchpad-windows' }}
+          path: incoming
+      - name: Verify and publish exactly one platform
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_FILE: ${{ needs.validate.outputs.platform == 'ios' && 'Launchpad-device-unsigned.zip' || needs.validate.outputs.file }}
+        run: node tools/client-release.mjs publish "$GITHUB_REF_NAME" "incoming/$INPUT_FILE"

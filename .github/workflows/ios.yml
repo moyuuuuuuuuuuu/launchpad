@@ -7,6 +7,7 @@ on:
   pull_request:
     paths: ['ios/**', 'web/**', 'tests/ui/**', '.github/workflows/ios.yml']
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -53,6 +54,10 @@ jobs:
           ditto -c -k --keepParent work/ios-simulator/Build/Products/Debug-iphonesimulator/Launchpad.app work/ios-artifacts/Launchpad-simulator.zip
           ditto -c -k --keepParent work/ios-device/Build/Products/Release-iphoneos/Launchpad.app work/ios-artifacts/Launchpad-device-unsigned.zip
           printf '%s\n' 'Device build is unsigned. Sign with your own Personal Team in Xcode before installing. Simulator build requires no paid developer membership.' > work/ios-artifacts/INSTALL.txt
+      - name: Verify unsigned device archive and version
+        run: |
+          version=$(grep -Eo 'MARKETING_VERSION = [0-9.]+' ios/Launchpad.xcodeproj/project.pbxproj | awk '{print $3}' | sort -u)
+          node tools/client-release.mjs check "ios-v$version" work/ios-artifacts/Launchpad-device-unsigned.zip
       - uses: actions/upload-artifact@v4
         with:
           name: launchpad-ios-builds
