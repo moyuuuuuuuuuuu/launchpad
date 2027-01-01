@@ -1,5 +1,5 @@
 import Core from '../web/license-core.js';
-import { createPrivateKey, createPublicKey, KeyObject, sign, verify } from 'node:crypto';
+import { createPublicKey, KeyObject, verify } from 'node:crypto';
 
 // Signing keys stay on the issuer. Installed apps only verify against the
 // explicitly provisioned public keys bundled with the application.
@@ -8,9 +8,9 @@ const KEY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const verifiedResults = new WeakSet();
 const {time,normalizeClaims} = Core;
 
-function keyObject(value, privateKey = false) {
-  const key = value instanceof KeyObject ? value : privateKey ? createPrivateKey(value) : createPublicKey(value);
-  if (key.type !== (privateKey ? 'private' : 'public') || key.asymmetricKeyType !== 'ec' ||
+function keyObject(value) {
+  const key = value instanceof KeyObject ? value : createPublicKey(value);
+  if (key.type !== 'public' || key.asymmetricKeyType !== 'ec' ||
       key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new TypeError('A P-256 key is required');
   return key;
 }
@@ -20,15 +20,6 @@ function decode(part) {
   const bytes = Buffer.from(part, 'base64url');
   if (bytes.toString('base64url') !== part) throw new TypeError('Invalid license encoding');
   return bytes;
-}
-
-/** Issuer-only operation: call only after verifying the payment ledger. */
-export function signLicense({ claims, privateKey, keyId }) {
-  if (typeof keyId !== 'string' || !KEY_ID.test(keyId)) throw new TypeError('Invalid signing key ID');
-  const payload = Buffer.from(JSON.stringify(normalizeClaims(claims))).toString('base64url');
-  const message = `lp${claims.schema}.${keyId}.${payload}`;
-  const signature = sign('sha256', Buffer.from(message), { key: keyObject(privateKey, true), dsaEncoding: 'ieee-p1363' });
-  return `${message}.${signature.toString('base64url')}`;
 }
 
 /**

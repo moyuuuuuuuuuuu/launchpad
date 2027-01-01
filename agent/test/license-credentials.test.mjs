@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { signLicense, verifyLicense, licenseAllowsVersion } from '../license-credentials.mjs';
+import { signLicense } from './fixtures/test-issuer.mjs';
+import { verifyLicense, licenseAllowsVersion } from '../license-credentials.mjs';
 
 // Ephemeral test keys only; never save them to source or use them in production.
 const issuer = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });

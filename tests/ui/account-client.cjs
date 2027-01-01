@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),{JSDOM}=r
 const {generateKeyPairSync,sign,verify,createHash}=require('node:crypto');
 const canonical=value=>value&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}':JSON.stringify(value);
 async function setup(extra={}) {
-  const {signLicense}=await import('../../agent/license-credentials.mjs');
+  const {signLicense}=await import('../../agent/test/fixtures/test-issuer.mjs');
   const issuer=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),keys=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),publicKey=keys.publicKey.export({format:'jwk'}),deviceId='d_'+createHash('sha256').update(canonical(publicKey)).digest('hex');
   let clock=Date.parse('2027-01-10T00:00:00.000Z'),storage=null,etag='empty',fault,hook,suspended=false,connected=true,settings={schema:1,configured:true,serviceOrigin:'https://license.example.test',version:'1.0.0',publicKeys:{fixture:issuer.publicKey.export({format:'pem',type:'spki'})}};
   const accountId='acct_'+'a'.repeat(32),requests=[],writes=[],calls=[],account={id:accountId,email:'test@example.test',seatLimit:3,seatsUsed:0,devices:[],entitlement:{access:'free',subscription:{active:false},trial:{active:false},fallback:{featureVersion:null}}};

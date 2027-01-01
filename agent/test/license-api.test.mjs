@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { generateKeyPairSync } from 'node:crypto';
 import { createAgent } from '../server.mjs';
-import { signLicense } from '../license-credentials.mjs';
+import { signLicense } from './fixtures/test-issuer.mjs';
 
 const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 const now = '2027-01-10T00:00:00.000Z';

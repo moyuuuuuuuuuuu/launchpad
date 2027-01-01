@@ -1,5 +1,6 @@
 import {generateKeyPairSync,createHash} from 'node:crypto';
-import {signReleaseCatalog,verifyReleaseCatalog} from '../../release-catalog.mjs';
+import { signReleaseCatalog } from './test-issuer.mjs';
+import { verifyReleaseCatalog } from '../../release-catalog.mjs';
 
 export const at='2027-01-25T00:00:00.000Z',allowedOrigins=['https://downloads.example.test'];
 export const releaseKeys=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),publicKeys={'release-test':releaseKeys.publicKey};

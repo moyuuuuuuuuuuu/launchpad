@@ -10,7 +10,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {signLicense} from '../../agent/license-credentials.mjs';
+import { signLicense } from '../../agent/test/fixtures/test-issuer.mjs';
 import {deviceId,proofBytes} from '../../agent/device-proof.mjs';
 import {createPinnedHttpsAgent} from '../../agent/tls-identity.mjs';
 

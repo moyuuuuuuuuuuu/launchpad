@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {generateKeyPairSync,sign,randomBytes} from 'node:crypto';
 import {createAgent} from '../server.mjs';
-import {signLicense} from '../license-credentials.mjs';
+import { signLicense } from './fixtures/test-issuer.mjs';
 import {deviceId,proofBytes} from '../device-proof.mjs';
 import {requestBodyHash} from '../license-session.mjs';
 

@@ -35,7 +35,7 @@ node --test agent/test/license-session-api.test.mjs agent/test/license-v2.test.m
 npm test --prefix tests/ui
 ```
 
-月付 / 年付、连续自然月、退款 / 撤销及账户设备恢复由订阅规则、授权服务、账户客户端专项分别验证；本矩阵没有以伪造账期冒充真实支付。参考 [订阅规则与价格](PRODUCT-AND-PRICING.md)、[中心服务](LICENSING-SERVICE.md)、[逐次设备证明](PRO-DEVICE-SESSIONS.md)。
+月付 / 年付、连续自然月、退款 / 撤销及账户设备恢复由订阅规则、授权服务、账户客户端专项分别验证；本矩阵没有以伪造账期冒充真实支付。参考 [订阅规则与价格](PRODUCT-AND-PRICING.md)、中心服务（服务端资料）、[逐次设备证明](PRO-DEVICE-SESSIONS.md)。
 
 ## 未完成的上线门槛
 

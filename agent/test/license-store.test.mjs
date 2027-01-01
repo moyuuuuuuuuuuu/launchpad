@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { generateKeyPairSync } from 'node:crypto';
 import { createLicenseStore } from '../license-store.mjs';
-import { signLicense } from '../license-credentials.mjs';
+import { signLicense } from './fixtures/test-issuer.mjs';
 
 const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 const claims = { schema: 1, product: 'launchpad-pro', licenseId: 'license-1', subjectId: 'customer-1', deviceId: 'controller-1',

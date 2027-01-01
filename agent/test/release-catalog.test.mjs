@@ -2,8 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import Core from '../../web/release-core.js';
-import {signLicense,verifyLicense} from '../license-credentials.mjs';
-import {verifyReleaseCatalog,recommendRelease,signReleaseCatalog} from '../release-catalog.mjs';
+import { signLicense } from './fixtures/test-issuer.mjs';
+import { verifyLicense } from '../license-credentials.mjs';
+import { signReleaseCatalog } from './fixtures/test-issuer.mjs';
+import { verifyReleaseCatalog, recommendRelease } from '../release-catalog.mjs';
 import {at,allowedOrigins,releaseKeys,publicKeys,catalog,signed,verified} from './fixtures/release-fixture.mjs';
 
 const licenseKeys=generateKeyPairSync('ec',{namedCurve:'prime256v1'});

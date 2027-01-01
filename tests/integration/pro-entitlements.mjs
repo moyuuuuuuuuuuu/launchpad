@@ -10,7 +10,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {createAgent} from '../../agent/server.mjs';
 import {createPinnedHttpsAgent} from '../../agent/tls-identity.mjs';
-import {signLicense} from '../../agent/license-credentials.mjs';
+import { signLicense } from '../../agent/test/fixtures/test-issuer.mjs';
 import {deviceId,proofBytes} from '../../agent/device-proof.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),require=createRequire(path.join(root,'tests/ui/package.json')),{JSDOM}=require('jsdom');
 const html=await readFile(path.join(root,'web/index.html'),'utf8'),sources=await Promise.all(['transfer-core.js','license-transport.js','workspace-core.js','template-core.js','templates.js'].map(file=>readFile(path.join(root,'web',file),'utf8')));

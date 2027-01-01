@@ -1,6 +1,6 @@
 # Android 覆盖升级构建
 
-直装渠道默认使用 `./gradlew assembleRelease`；商店渠道使用 `./gradlew -PlaunchpadDistribution=store assembleRelease`，移除直接安装权限并关闭应用内 APK 交付。当前源码的正式版本目录与公钥仍未配置，构建通过不代表已有正式更新可下载。渠道和交付边界见 [可信版本交付](../docs/RELEASE-DELIVERY.md)。
+直装渠道默认使用 `./gradlew assembleRelease`；商店渠道使用 `./gradlew -PlaunchpadDistribution=store assembleRelease`，移除直接安装权限并关闭应用内 APK 交付。当前源码的正式版本目录与公钥仍未配置，构建通过不代表已有正式更新可下载。渠道和交付边界见 可信版本交付（服务端资料）。
 
 Android 应用内交给系统安装前会保存本机加密配置检查点；读取损坏记录或密钥不可用时停止加载与保存，不返回空配置。检查点不是卸载恢复 / 素材备份，真机覆盖升级与恢复仍待验收。详见 [Android 配置恢复](../docs/ANDROID-STATE-RECOVERY.md)。
 

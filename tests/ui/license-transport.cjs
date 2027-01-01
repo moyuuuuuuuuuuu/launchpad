@@ -80,7 +80,7 @@ test('a mutation captures its reviewed body before asynchronous identity checks'
 
 test('real UI transport and HTTP agent execute one proved lp2 job, recover lost responses and reject copied identity state',async()=>{
   const {mkdtemp,rm}=require('node:fs/promises'),os=require('node:os');
-  const {createAgent}=await import('../../agent/server.mjs'),{signLicense}=await import('../../agent/license-credentials.mjs');
+  const {createAgent}=await import('../../agent/server.mjs'),{signLicense}=await import('../../agent/test/fixtures/test-issuer.mjs');
   const dir=await mkdtemp(path.join(os.tmpdir(),'launchpad-pro-transport-')),issuer=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),x=setup(),launched=[];let agent;
   const iso=milliseconds=>new Date(milliseconds).toISOString(),at=Date.now(),signPayload=payload=>sign('sha256',Buffer.from('launchpad-license-device/v1\n'+canonical(payload)),{key:keys.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url');
   try{

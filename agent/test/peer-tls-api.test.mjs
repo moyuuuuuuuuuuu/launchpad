@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {createAgent} from '../server.mjs';
 import {createPinnedHttpsAgent} from '../tls-identity.mjs';
-import {signLicense} from '../license-credentials.mjs';
+import { signLicense } from './fixtures/test-issuer.mjs';
 
 const at='2027-01-10T00:00:00.000Z',keys=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
 const id=()=>randomBytes(16).toString('hex'),sha=bytes=>createHash('sha256').update(bytes).digest('hex');

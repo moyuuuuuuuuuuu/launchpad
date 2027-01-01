@@ -196,7 +196,7 @@ test('real HTTP and signed activation integrate with template saving on an isola
   const os = require('node:os');
   const { generateKeyPairSync } = require('node:crypto');
   const { createAgent } = await import('../../agent/server.mjs');
-  const { signLicense } = await import('../../agent/license-credentials.mjs');
+  const { signLicense } = await import('../../agent/test/fixtures/test-issuer.mjs');
   const dir = await mkdtemp(path.join(os.tmpdir(), 'launchpad-template-http-'));
   const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const now = '2027-01-10T00:00:00.000Z';

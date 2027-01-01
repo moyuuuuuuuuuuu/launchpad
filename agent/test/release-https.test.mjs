@@ -7,7 +7,8 @@ import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {downloadReleaseArtifact} from '../release-download.mjs';
-import {signReleaseCatalog,verifyReleaseCatalog} from '../release-catalog.mjs';
+import { signReleaseCatalog } from './fixtures/test-issuer.mjs';
+import { verifyReleaseCatalog } from '../release-catalog.mjs';
 import {at,bytes,catalog,releaseKeys,publicKeys} from './fixtures/release-fixture.mjs';
 
 test('a real HTTPS artifact download verifies TLS hostname and exact final bytes; tampering leaves no installer',async()=>{

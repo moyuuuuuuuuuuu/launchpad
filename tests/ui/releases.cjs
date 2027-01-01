@@ -45,7 +45,7 @@ test('unknown roots, altered bytes and malformed native confirmation never produ
 test('configuration changes can replace an old CDN without dropping the saved revision floor',async()=>fixture(async x=>{
  await x.client.run('refresh');x.settings.allowedDownloadOrigins=['https://new-downloads.example.test'];
  const next=x.data.catalog();next.revision=8;for(const release of next.releases)for(const artifact of release.artifacts)artifact.url=artifact.url.replace(x.data.allowedOrigins[0],x.settings.allowedDownloadOrigins[0]);
- const {signReleaseCatalog}=await import('../../agent/release-catalog.mjs');x.setCatalog(signReleaseCatalog({catalog:next,privateKey:x.data.releaseKeys.privateKey,keyId:'release-test',allowedOrigins:x.settings.allowedDownloadOrigins}));
+ const {signReleaseCatalog}=await import('../../agent/test/fixtures/test-issuer.mjs');x.setCatalog(signReleaseCatalog({catalog:next,privateKey:x.data.releaseKeys.privateKey,keyId:'release-test',allowedOrigins:x.settings.allowedDownloadOrigins}));
  const changed=x.start().client;assert.equal((await changed.run('refresh')).revision,8);assert.equal(x.getRecord().revision,8);
 }));
 test('suspension or demo entry discards a pending response; unconfigured clients make no network or storage calls',async()=>fixture(async x=>{

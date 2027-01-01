@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createLicenseActivationProof, deviceId, proofBytes } from '../device-proof.mjs';
 import { createAgent } from '../server.mjs';
-import { signLicense } from '../license-credentials.mjs';
+import { signLicense } from './fixtures/test-issuer.mjs';
 
 const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }), issuer = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 const publicKey = keys.publicKey.export({ format: 'jwk' }), id = deviceId(publicKey), at = '2027-01-10T00:00:00.000Z';

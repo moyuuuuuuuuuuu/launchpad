@@ -4,7 +4,8 @@ import { generateKeyPairSync } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { signLicense, verifyLicense, licenseAllowsVersion } from '../license-credentials.mjs';
+import { signLicense } from './fixtures/test-issuer.mjs';
+import { verifyLicense, licenseAllowsVersion } from '../license-credentials.mjs';
 import { createLicenseStore } from '../license-store.mjs';
 
 const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }), publicKeys = { issuer: keys.publicKey }, at = '2027-01-10T00:00:00.000Z';

@@ -64,11 +64,11 @@
 
 ## 核查依据
 
-- [账户表结构](../licensing-service/database.mjs)、[认证与记录清理](../licensing-service/service.mjs)、[HTTP 路由与日志边界](../licensing-service/http.mjs)、[认证散列](../licensing-service/auth-crypto.mjs)。
+- 账户表结构（服务端资料）、认证与记录清理（服务端资料）、HTTP 路由与日志边界（服务端资料）、认证散列（服务端资料）。
 - [原生账户客户端](../web/account-client.js)、[Android 加密账户记录](../android/app/src/main/java/com/moyuu/launchpad/LicenseClient.java)、[原生身份与跨语言验证](DEVICE-LICENSE-PROOF.md)。
 - [文件传输](../agent/transfers.mjs)、[后台任务](../agent/scene-jobs.mjs)、[历史归档](../agent/scene-archives.mjs)、[去重保留](../agent/scene-retirement.mjs)、[主动电脑备份](../web/features.js)。
-- [代理日志配置](../deploy/licensing/nginx-tunnel.conf)、[NAS 实际部署](NAS-DEPLOYMENT.md)、[邮件协议与未完成门槛](EMAIL-DELIVERY.md)、[官网材料状态](COMMERCIAL-SITE.md)。
+- 代理日志配置（服务端资料）、NAS 实际部署（服务端资料）、邮件协议与未完成门槛（服务端资料）、[官网材料状态](COMMERCIAL-SITE.md)。
 
 ## 手动授予订阅的增量记录
 
-2026-12-06 的独立手动订阅表保存账户编号、幂等请求编号、月期／年期、起止时间、是否计入回退、操作人备注、授予／撤销原因和时间；不保存虚构金额或支付回执。记录用于权益计算、纠错和审计，撤销保留原记录；目前没有自动清理期限，不对外宣称立即删除。通过 NAS 私有 Unix socket 和 Komodo 管理权限访问，不开放用户 API 管理入口，详见 [手动订阅](MANUAL-SUBSCRIPTIONS.md)。
+2026-12-06 的独立手动订阅表保存账户编号、幂等请求编号、月期／年期、起止时间、是否计入回退、操作人备注、授予／撤销原因和时间；不保存虚构金额或支付回执。记录用于权益计算、纠错和审计，撤销保留原记录；目前没有自动清理期限，不对外宣称立即删除。通过 NAS 私有 Unix socket 和 Komodo 管理权限访问，不开放用户 API 管理入口，详见 手动订阅（服务端资料）。

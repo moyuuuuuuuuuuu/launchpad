@@ -26,4 +26,4 @@ node --test tests/ui/site-commercial.cjs
 
 先完成源码与安装包检查，再在 GitHub 标签对应的 Release 维护更新说明、安装步骤、兼容边界和核验附件。README 与官网链接到已存在的真实附件；修复包独立追加时保留原附件、说明对应源码提交，不移动既有版本标签。发布后核对远端源码、标签、附件哈希和 Pages 部署。
 
-详细流程见 [可信版本交付](docs/RELEASE-DELIVERY.md)、[官网维护](docs/WEBSITE.md) 和 [原生客户端说明](android/README.md)。
+详细流程见 可信版本交付（服务端资料）、[官网维护](docs/WEBSITE.md) 和 [原生客户端说明](android/README.md)。

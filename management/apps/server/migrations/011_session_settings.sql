@@ -1,6 +1,0 @@
-CREATE TABLE IF NOT EXISTS admin_session_settings (
-  id TINYINT UNSIGNED PRIMARY KEY COMMENT '单例ID，固定为1',
-  session_hours TINYINT UNSIGNED NOT NULL COMMENT '后续新登录的固定有效小时数，1至72',
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，UTC',
-  CONSTRAINT chk_admin_session_hours CHECK (session_hours BETWEEN 1 AND 72)
-) COMMENT='管理员登录会话策略，部署值仅首次导入'

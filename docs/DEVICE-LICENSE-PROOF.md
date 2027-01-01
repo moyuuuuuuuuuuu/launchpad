@@ -2,7 +2,7 @@
 
 - 更新日期：2026-12-05
 - 状态：已完成原生身份、电脑恢复证明及隔离联调；后续已补 [Pro 设备会话与逐次签名](PRO-DEVICE-SESSIONS.md)。在线账户界面与真机安全存储验收继续开发。
-- 相关：[中心授权服务](LICENSING-SERVICE.md)、[开发与上线清单](DEVELOPMENT-ROADMAP.md)。
+- 相关：中心授权服务（服务端资料）、[开发与上线清单](DEVELOPMENT-ROADMAP.md)。
 
 ## 1. 设备身份
 

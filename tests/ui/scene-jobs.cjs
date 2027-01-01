@@ -314,7 +314,7 @@ test('expired scope maintenance excludes running and other-owner groups and revo
 });
 
 test('real UI, WebCrypto identities, signed Pro and two HTTP agents complete a mixed scene with one explicit start', async () => {
-  const { createAgent } = await import('../../agent/server.mjs'), { signLicense } = await import('../../agent/license-credentials.mjs');
+  const { createAgent } = await import('../../agent/server.mjs'), { signLicense } = await import('../../agent/test/fixtures/test-issuer.mjs');
   const { generateKeyPairSync } = require('node:crypto'), os = require('node:os');
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'launchpad-job-ui-integration-')), agents = [], calls = [], network = [];
   const licenseKeys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }); let x;

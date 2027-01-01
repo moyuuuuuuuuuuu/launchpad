@@ -2,7 +2,7 @@
 
 - 更新日期：2026-12-05
 - 状态：已实现、接入统一客户端 API，完成模拟原生签名、真实本机 HTTP 和跨语言验证；生产密钥、真机持久化、传输加密及完整账户界面仍待上线验收。
-- 相关：[原生设备身份](DEVICE-LICENSE-PROOF.md)、[中心授权服务](LICENSING-SERVICE.md)、[开发与上线清单](DEVELOPMENT-ROADMAP.md)。
+- 相关：[原生设备身份](DEVICE-LICENSE-PROOF.md)、中心授权服务（服务端资料）、[开发与上线清单](DEVELOPMENT-ROADMAP.md)。
 
 ## 1. 解决的问题
 

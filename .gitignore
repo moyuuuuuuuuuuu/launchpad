@@ -7,9 +7,6 @@ node_modules/
 *.jks
 android/build/
 desktop/dist/
-admin/dist/
-admin/test-results/
-admin/playwright-report/
 
 # Generated native binary and local Apple build state
 agent/native/mac-control
@@ -30,9 +27,6 @@ licenses.json
 tls-certificate.json
 tls-certificate.json.*.tmp
 licensing.sqlite*
-licensing-service/private/
-licensing-service/service.local.json
-licensing-service/releases.local.json
 scene-jobs.json
 scene-peer.json
 scene-retired.json
@@ -60,3 +54,10 @@ desktop/dist-*/
 /RELEASE-*.md
 /UPDATE-*.md
 /CHANGELOG*.md
+
+# Server work belongs in the private sibling repository.
+/licensing-service/
+/management/
+/admin/
+/api/
+/deploy/

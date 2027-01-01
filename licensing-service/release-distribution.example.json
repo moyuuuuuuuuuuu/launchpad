@@ -1,7 +1,0 @@
-{
-  "schema": 1,
-  "catalogFile": "releases.lpr",
-  "publicKeysFile": "release-public-keys.json",
-  "allowedDownloadOrigins": [],
-  "minimumRevision": 1
-}

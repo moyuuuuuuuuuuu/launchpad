@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomBytes, generateKeyPairSync } from 'node:crypto';
 import { createAgent } from '../server.mjs';
-import { signLicense } from '../license-credentials.mjs';
+import { signLicense } from './fixtures/test-issuer.mjs';
 import { signSceneEnvelope, verifySceneEnvelope } from '../scene-peer.mjs';
 
 const at = '2027-01-10T00:00:00.000Z';

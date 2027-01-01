@@ -59,7 +59,7 @@ Beta 3 的 Android 构建号为 15，可直接覆盖 Beta 2。Windows 使用全�
 
 ## 文档
 
-[管理后台开发与配置](docs/ADMIN.md) · Vue 3 + Element Plus，管理用户、授权设备与手动订阅。
+本仓库维护官网和各平台客户端。授权签发、订单、支付与管理后台在独立的私有仓库维护。详见[代码范围与验证](docs/REPOSITORIES.md)。
 
 [使用与开发指南](docs/USAGE.md) · [构建与验证](BUILD-VERIFICATION.md) · [iOS 工程说明](ios/README.md) · [历史版本](https://github.com/moyuuuuuuuuuuu/launchpad/releases)
 
