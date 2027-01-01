@@ -1,0 +1,141 @@
+name: Component CI and release
+on:
+  push:
+    paths: ['site/**', '.github/komodo/**', '.github/workflows/component.yml', '.github/workflows/pages.yml', 'tests/ui/site-commercial.cjs', 'tests/ui/package*.json']
+    branches: [main, ci/auto-services]
+  pull_request:
+    paths: ['site/**', '.github/komodo/**', '.github/workflows/component.yml', 'tests/ui/**']
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Build exactly one component
+        required: true
+        type: choice
+        default: web
+        options: ["web"]
+      deploy:
+        description: Deploy the selected component after checks (off = preflight only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: verify / site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.15.0'
+      - run: npm ci --prefix tests/ui --ignore-scripts
+      - run: node --test tests/ui/site-commercial.cjs
+
+  paths:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.changed.outputs.web }}
+      deploy_web: ${{ steps.changed.outputs.deploy_web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          config=false
+          web=false
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            web=true
+          else
+            git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/changed"
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                docs/*|*.md) ;;
+                .github/*) config=true ;;
+                site/*) web=true ;;
+                *) config=true ;;
+              esac
+            done < "$RUNNER_TEMP/changed"
+          fi
+          echo "deploy_web=$web" >> "$GITHUB_OUTPUT"
+          if [[ "$config" == true || "$GITHUB_REF" == refs/heads/ci/auto-services ]]; then web=true; fi
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+  build_web:
+    name: Build web
+    needs: [verify, paths]
+    if: (github.event_name == 'workflow_dispatch' && inputs.target == 'web') || (github.event_name != 'workflow_dispatch' && needs.paths.outputs.web == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      publish: ${{ steps.policy.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: policy
+        env:
+          PUBLISH: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
+        run: echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - if: steps.policy.outputs.publish == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: ./site
+          file: .github/komodo/Site.Dockerfile
+          platforms: linux/amd64
+          push: ${{ steps.policy.outputs.publish == 'true' }}
+          tags: ghcr.io/moyuuuuuuuuuuu/komodo-launchpad-site:run-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            io.moyuu.component=web
+            io.moyuu.run=${{ github.run_id }}-${{ github.run_attempt }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+  release_web:
+    name: ${{ (inputs.deploy || (github.event_name == 'push' && needs.paths.outputs.deploy_web == 'true')) && vars.NAS_DEPLOY_ENABLED == 'true' && 'Release' || 'Preflight' }} web ${{ needs.build_web.outputs.digest }}
+    needs: [paths, build_web]
+    if: >-
+      !cancelled() && !failure() && needs.build_web.result == 'success' && needs.build_web.outputs.publish == 'true'
+    env:
+      DEPLOY: ${{ (inputs.deploy || (github.event_name == 'push' && needs.paths.outputs.deploy_web == 'true')) && vars.NAS_DEPLOY_ENABLED == 'true' }}
+      REQUESTED: ${{ inputs.deploy }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    concurrency:
+      group: nas-web
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/komodo
+      - name: Verify origin and request only the selected service
+        env:
+          NAS_JOB_TOKEN: ${{ github.token }}
+          KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
+          KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
+          DIGEST: ${{ needs.build_web.outputs.digest }}
+        run: node .github/komodo/component.mjs web
