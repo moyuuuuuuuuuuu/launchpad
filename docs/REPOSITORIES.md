@@ -4,7 +4,7 @@
 
 | 目录 | 内容 |
 | --- | --- |
-| site | 官网和下载入口，沿用 GitHub Pages |
+| site | 官网和下载入口，使用 NAS 官网 |
 | desktop、agent | Windows 与 macOS 桌面程序、本机控制服务 |
 | android、ios | 两个平台的原生工程 |
 | web | 客户端共享界面、协议和本地交互 |

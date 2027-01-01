@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://moyuuuuuuuuuuu.github.io/launchpad/sitemap.xml
+Sitemap: https://launcher.moyuu.ink/sitemap.xml

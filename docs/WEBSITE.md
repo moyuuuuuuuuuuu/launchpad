@@ -1,6 +1,6 @@
 # 展示与下载网站
 
-网站位于 `site/`，采用原生 HTML / CSS / JavaScript，无需安装依赖或执行构建。图标、截图、脚本均本地提供，不依赖外部 CDN。相对资源路径支持 GitHub Pages 的 `/launchpad/` 子路径部署。
+网站位于 `site/`，采用原生 HTML / CSS / JavaScript，无需安装依赖或执行构建。图标、截图、脚本均本地提供，不依赖外部 CDN。正式域名为 https://launcher.moyuu.ink/。
 
 ## 本地预览
 
@@ -12,13 +12,11 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory site
 
 访问 `http://127.0.0.1:4173`。页面默认深色，支持浅色主题、四张真实截图轮播、键盘与触屏切换、截图放大，以及系统的减少动态效果偏好。手动切换或键盘操作会停止轮播；可按播放按钮恢复。悬停、切换后台、截图离开可视区域时暂停计时，避免后台持续运行。
 
-## GitHub Pages
+## 发布到 NAS
 
-1. 仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
-2. `.github/workflows/pages.yml` 会在 `main` 的网站或部署配置发生变化时发布 `site/`，也可从 Actions 页面手动执行 **Deploy Launchpad website**。
-3. 发布后的默认地址为 `https://moyuuuuuuuuuuu.github.io/launchpad/`。
+推送到 main 的 site/ 改动触发 Component CI and release。检查下载链接、资源和交互后，构建只含官网静态文件的镜像，按摘要经 Cloudflare Worker 和 NAS 发布网关更新官网。仅修改客户端不会上线官网。纯工作流变更只做预检。
 
-工作流只上传 `site/`，不上传应用源码、构建产物、签名或本地配置。更改应用其他目录不会触发网站部署。
+发布后检查首页、canonical、社交卡片、站点地图、截图和现有下载链接。保留上一版镜像和旧静态目录用于恢复。安装包流程见 [平台发布](PLATFORM-RELEASE.md)。
 
 ## 更新下载与截图
 
@@ -29,7 +27,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory site
 - 图标来自项目已使用的 Lucide，许可证位于 `site/assets/LUCIDE-LICENSE.txt`。
 - 如更换仓库、账号或域名，同时修改 canonical、Open Graph、`robots.txt` 与 `sitemap.xml`。
 
-版本更新说明统一在标签对应的 GitHub Release 维护。README、官网和使用指南链接到 Release；不再新增仓库根目录的 `RELEASE-*.md`、`UPDATE-*.md` 或独立更新日志。历史标签保持不动，安装包校验和与构建核验报告作为版本附件提供。
+版本更新说明统一在标签对应的 GitHub Release 维护。README、官网和使用指南链接到 Release；不再新增仓库根目录的 `RELEASE-*.md`、`UPDATE-*.md` 或独立更新日志。历史标签保持不动，每个新平台版本在发布说明中记录安装包 SHA-256 与提交号。
 
 ## 功能介绍核对（2026-12-11）
 

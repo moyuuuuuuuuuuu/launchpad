@@ -2,7 +2,7 @@
 
 ## 开始使用
 
-请从[官网下载页](https://moyuuuuuuuuuuu.github.io/launchpad/#download)获取当前推荐安装包，校验文件与更新说明见 [GitHub Release](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.3)。Mac 下载 DMG，打开后将「启动台控制端」拖到 Applications，再从 Applications 打开，适用于 Apple 芯片。Windows x64 下载 Beta 3 的 EXE，按向导完成全用户安装。
+请从[官网下载页](https://launcher.moyuu.ink/#download)获取当前推荐安装包，校验文件与更新说明见 [GitHub Release](https://github.com/moyuuuuuuuuuuu/launchpad/releases/tag/v0.4.6-beta.3)。Mac 下载 DMG，打开后将「启动台控制端」拖到 Applications，再从 Applications 打开，适用于 Apple 芯片。Windows x64 下载 Beta 3 的 EXE，按向导完成全用户安装。
 
 更新前在菜单栏 / 托盘选择「退出控制端」，关闭窗口只会隐藏。Windows 直接运行新版安装程序，默认安装到 Program Files，继续读取当前用户的 AppData 配对与配置；不要先卸载或删除数据，完成后从新安装目录启动。旧版命令行控制端应按 Ctrl+C 停止，避免端口 43120 冲突。启动后应显示“设备已就绪／连接服务运行中”，已有配对和应用入口保留。本次版本为 Beta 3，请核对下载文件名及对应 SHA256。
 
